@@ -96,7 +96,11 @@ config: {}
 # path; Helm rendering fails closed when any reference is incomplete. An
 # enabled profile with `serviceAccountIssuerDiscovery: true` mounts the pod's
 # ServiceAccount token and binds the ServiceAccount to the read-only ClusterRole
-# `system:service-account-issuer-discovery`.
+# `system:service-account-issuer-discovery`. `enabled`, each `config` value and
+# each `secretName` may be a template, rendered with tpl in this backend's scope
+# (for example `"https://{{ .Values.global.gatewayApi.backend.hostname }}"`);
+# a templated `enabled` must render to `true` or `false`, and the checks apply
+# to the rendered values.
 configurationProfiles: {}
 #  example:
 #    enabled: false
