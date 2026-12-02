@@ -27,3 +27,25 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/name: {{ include "platform-orchestrator.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
+
+{{/*
+Whether the chart runs its own CA for self-signed installations: the chart's
+self-signed ClusterIssuer signs one long-lived CA, and that CA issues the
+certificates of the gateways. Renders "true" or nothing.
+*/}}
+{{- define "platform-orchestrator.chartCA" -}}
+{{- $certificates := .Values.global.certificates -}}
+{{- if and .Values.global.gatewayApi.enabled $certificates.enabled $certificates.createIssuer (eq $certificates.issuer.type "selfSigned") }}true{{ end -}}
+{{- end -}}
+
+{{/*
+The issuer of the gateways' certificates: the chart's CA, or the configured issuer.
+*/}}
+{{- define "platform-orchestrator.certificateIssuerRef" -}}
+{{- if include "platform-orchestrator.chartCA" . -}}
+kind: Issuer
+name: {{ include "platform-orchestrator.fullname" . }}-ca
+{{- else -}}
+{{- toYaml .Values.global.certificates.issuerRef -}}
+{{- end -}}
+{{- end -}}

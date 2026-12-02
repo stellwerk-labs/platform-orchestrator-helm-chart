@@ -22,3 +22,38 @@ spec:
       {{- toYaml $issuer.acme.solvers | nindent 6 }}
   {{- end }}
 {{- end }}
+{{- if include "platform-orchestrator.chartCA" . }}
+{{- $ca := printf "%s-ca" (include "platform-orchestrator.fullname" .) }}
+---
+# The chart's CA. Its key never rotates, so agents, the Data Plane and
+# browsers that trust it once keep trusting every renewed certificate.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $ca }}
+  labels:
+    {{- include "platform-orchestrator.labels" . | nindent 4 }}
+spec:
+  isCA: true
+  # A self-signed certificate needs a subject: it is also its issuer name.
+  commonName: {{ printf "%s CA" (include "platform-orchestrator.fullname" .) | quote }}
+  secretName: {{ $ca }}
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ .Values.global.certificates.issuerRef.name }}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $ca }}
+  labels:
+    {{- include "platform-orchestrator.labels" . | nindent 4 }}
+spec:
+  ca:
+    secretName: {{ $ca }}
+{{- end }}

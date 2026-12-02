@@ -14,7 +14,7 @@ spec:
   dnsNames:
     - {{ .hostname | quote }}
   issuerRef:
-    {{- toYaml $.Values.global.certificates.issuerRef | nindent 4 }}
+    {{- include "platform-orchestrator.certificateIssuerRef" $ | nindent 4 }}
 {{- end }}
 {{- end }}
 
@@ -32,7 +32,7 @@ spec:
   dnsNames:
     - {{ .hostname | quote }}
   issuerRef:
-    {{- toYaml $.Values.global.certificates.issuerRef | nindent 4 }}
+    {{- include "platform-orchestrator.certificateIssuerRef" $ | nindent 4 }}
 {{- end }}
 {{- end }}
 
@@ -50,7 +50,7 @@ spec:
   dnsNames:
     - {{ .hostname | quote }}
   issuerRef:
-    {{- toYaml $.Values.global.certificates.issuerRef | nindent 4 }}
+    {{- include "platform-orchestrator.certificateIssuerRef" $ | nindent 4 }}
 {{- end }}
 {{- end }}
 
@@ -68,7 +68,7 @@ spec:
   dnsNames:
     - {{ .hostname | quote }}
   issuerRef:
-    {{- toYaml $.Values.global.certificates.issuerRef | nindent 4 }}
+    {{- include "platform-orchestrator.certificateIssuerRef" $ | nindent 4 }}
 {{- end }}
 {{- end }}
 {{- end }}

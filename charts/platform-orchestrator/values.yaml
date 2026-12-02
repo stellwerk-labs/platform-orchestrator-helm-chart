@@ -555,7 +555,10 @@ global:
       kind: ClusterIssuer
     # -- Issuer configuration (only used when createIssuer is true)
     issuer:
-      # -- Issuer type: "selfSigned", "ca", or "acme"
+      # -- Issuer type: "selfSigned", "ca", or "acme". With "selfSigned" the
+      # self-signed issuer signs one CA, `<release fullname>-ca` (10 years,
+      # its key never rotates), and that CA issues the gateway certificates.
+      # Trust the CA once: it is the `ca.crt` of every gateway certificate Secret.
       type: selfSigned
       # -- CA issuer configuration (used when type is "ca")
       # Requires a pre-existing secret with tls.crt and tls.key

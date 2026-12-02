@@ -93,6 +93,9 @@ jobs:
       - name: Test chart release version validation
         run: bash scripts/chart-release-version_test.sh
 
+      - name: Test gateway certificate issuers and the chart CA
+        run: python3 scripts/certificate-issuer-contract_test.py
+
       - name: Test database TLS configuration and certificate mounts
         run: python3 scripts/database-tls-contract_test.py
 
