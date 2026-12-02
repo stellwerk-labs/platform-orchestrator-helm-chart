@@ -131,6 +131,15 @@ for path in (
     "/plugin-installations/installation-1/actions/activate",
     "/plugin-installations/installation-1/organizations/atlas", "/plugin-entitlement-bundles",
     "/plugin-audit-events",
+    "/orgs/atlas/projects/store/pipelines", "/orgs/atlas/projects/store/pipelines/policy",
+    "/orgs/atlas/projects/store/pipelines/schema", "/orgs/atlas/projects/store/pipelines/validate",
+    "/orgs/atlas/projects/store/pipelines/versions/version-1",
+    "/orgs/atlas/projects/store/pipelines/versions/version-1/retire",
+    "/orgs/atlas/projects/store/pipelines/pipeline-1", "/orgs/atlas/projects/store/pipelines/pipeline-1/document",
+    "/orgs/atlas/projects/store/pipelines/pipeline-1/publish",
+    "/orgs/atlas/projects/store/envs/prod/pipeline-choices",
+    "/orgs/atlas/environment-custody-handoffs/handoff-1",
+    "/platform-settings/job-runners",
 ):
     assert matches(cp, path), f"Core route missing: {path}"
     assert not matches(dp, path) and not matches(iam, path), f"ambiguous Core route: {path}"
@@ -146,8 +155,31 @@ for path in ("/orgs/atlas/module-test-deployments", "/orgs/atlas/deployments", "
              "/orgs/atlas/deployments/id/encrypted-outputs", "/orgs/atlas/active-resources",
              "/orgs/atlas/last-deployments", "/orgs/atlas/metadata-keys",
              "/orgs/atlas/deployment-queue", "/orgs/atlas/deployment-queue/item-1",
-             "/orgs/atlas/deployment-queue/item-1/actions/cancel"):
-    assert matches(dp, path) and not matches(cp, path), f"wrong Deployment owner: {path}"
+             "/orgs/atlas/deployment-queue/item-1/actions/cancel",
+             "/orgs/atlas/projects/store/envs/prod/hand-over-runner",
+             "/orgs/atlas/projects/store/envs/prod/deployment-pipelines"):
+    assert matches(dp, path) and not matches(cp, path) and not matches(iam, path), f"wrong Deployment owner: {path}"
+
+# The experimental single-organization Runner rollouts and the plugin host's
+# Data Plane interface stay inside the cluster, as do near misses of the
+# hand-over, pipeline and job Runner routes.
+for path in ("/orgs/atlas/projects/store/envs/prod/runner-rollouts",
+             "/orgs/atlas/projects/store/envs/prod/runner-rollouts/catalog",
+             "/orgs/atlas/projects/store/envs/prod/runner-rollouts/rollout-1",
+             "/orgs/atlas/projects/store/envs/prod/runner-rollouts/rollout-1/cancel",
+             "/orgs/atlas/plugins/dev.example.optional-addon/external-deployments",
+             "/orgs/atlas/plugins/dev.example.optional-addon/external-deployment-plans",
+             "/orgs/atlas/plugins/dev.example.optional-addon/external-deployment-readiness",
+             "/orgs/atlas/plugins/dev.example.optional-addon/projects/project-1/envs/environment-1/external-deployments/deployment-1",
+             "/orgs/atlas/plugins/dev.example.optional-addon/projects/project-1/envs/environment-1/external-deployment-dispatches/dispatch-1",
+             "/orgs/atlas/projects/store/envs/prod/hand-over-runner/extra",
+             "/orgs/atlas/projects/store/envs/prod/deployment-pipelines/extra",
+             "/orgs/atlas/projects/store/envs/prod/pipeline-choices/extra",
+             "/orgs/atlas/projects/store/pipelinesx", "/orgs/atlas/pipelines",
+             "/orgs/atlas/environment-custody-handoffs",
+             "/orgs/atlas/environment-custody-handoffs/handoff-1/extra",
+             "/platform-settings/job-runners/extra"):
+    assert not any(matches(paths, path) for paths in (cp, dp, iam)), f"unexpected public route: {path}"
 
 for path in ("/auth/check-permissions", "/orgs/atlas/permissions",
              "/orgs/atlas/plugins/dev.example.optional-addon/capabilities", "/orgs/atlas/projects/store/users",
@@ -250,7 +282,7 @@ assert all(path in enabled_cp for path in cp), "ordinary Control Plane routes ch
 observation = "/orgs/atlas/plugins/dev.example.observer/observations/v1/"
 for suffix in ("runs", "runs/run-1", "runs/run-1/redeploy", "requests/request-1",
                "requests/request-1/resolve", "grants/grant-1", "targets/query",
-               "redeployments/request-1", "redeployments/request-1/resolve"):
+               "redeployments/request-1", "redeployments/request-1/resolve", "pipeline-choices"):
     path = observation + suffix
     assert not matches(cp, path), f"observation route enabled by default: {path}"
     assert matches(enabled_cp, path), f"missing enabled Control Plane observation route: {path}"

@@ -55,6 +55,19 @@ control-plane:
     - path:
         type: RegularExpression
         value: "^/(plugin-packages|plugin-installations(/[^/]+(/(identity|upgrade|organization-mode|actions/[^/]+|organizations/[^/]+))?)?|plugin-entitlement-bundles|plugin-audit-events)$"
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/projects/[^/]+/pipelines(/.*)?$"
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/pipeline-choices$"
+    # The Data Plane confirms a Runner hand-over here, through this gateway.
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/environment-custody-handoffs/[^/]+$"
+    - path:
+        type: Exact
+        value: /platform-settings/job-runners
   # Optional observation service routes, off unless
   # control-plane.gatewayApi.route.observation.enabled is set.
   observation:
@@ -62,7 +75,7 @@ control-plane:
     matches:
       - path:
           type: RegularExpression
-          value: "^/orgs/[^/]+/plugins/[^/]+/observations/v1/(runs(/[^/]+(/redeploy)?)?|requests/[^/]+(/resolve)?|grants/[^/]+|redeployments/[^/]+(/resolve)?|targets/query)$"
+          value: "^/orgs/[^/]+/plugins/[^/]+/observations/v1/(runs(/[^/]+(/redeploy)?)?|requests/[^/]+(/resolve)?|grants/[^/]+|redeployments/[^/]+(/resolve)?|targets/query|pipeline-choices)$"
   # The admin API: /admin/orgs is rewritten to /internal/orgs.
   admin:
     matches:
@@ -93,6 +106,9 @@ data-plane:
         type: RegularExpression
         value: "^/orgs/[^/]+/module-test-deployments$"
       method: OPTIONS
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/(hand-over-runner|deployment-pipelines)$"
   timeouts:
     request: 45s
   oidc:
