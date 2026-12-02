@@ -1,35 +1,22 @@
 {{- /*
 The HTTPRoutes of the Core backends, rendered from the route table in
 files/api-routes.yaml. Each keeps the name, labels and Service of its
-backend-module subchart. A `<backend>.gatewayApi.route` or
-`<backend>.gatewayApiOidc.route` value is still merged over the table the way
-Helm merges values.
+backend-module subchart.
+
+The routes are part of the chart, not values: a values file with a copied
+route list would silently drop every route a later release adds.
 */}}
-{{- if .Values.global.gatewayApi.enabled }}
-{{- $table := .Files.Get "files/api-routes.yaml" | fromYaml }}
 {{- range $component := list "control-plane" "data-plane" "iam" }}
+{{- range $key := list "gatewayApi" "gatewayApiOidc" }}
+{{- if hasKey (get (index $.Values $component) $key | default dict) "route" }}
+{{- fail (printf "%s.%s.route: routes are part of the chart since 0.13.0; remove it from your values" $component $key) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if .Values.global.gatewayApi.enabled }}
+{{- range $component, $route := .Files.Get "files/api-routes.yaml" | fromYaml }}
 {{- $backend := index $.Subcharts $component }}
 {{- $fullname := include "backend-module.fullname" $backend }}
-{{- $defaults := index $table $component }}
-{{- $values := index $.Values $component }}
-{{- $route := include "platform-orchestrator.mergeValues" (list (omit $defaults "oidc") (dig "gatewayApi" "route" dict $values)) | fromJson }}
-{{- $oidcRoute := include "platform-orchestrator.mergeValues" (list ($defaults.oidc | default dict) (dig "gatewayApiOidc" "route" dict $values)) | fromJson }}
-{{- with $route }}
-{{- $matches := .matches -}}
-{{- $observation := .observation | default dict -}}
-{{- $observationEnabled := false -}}
-{{- if hasKey $observation "enabled" -}}
-{{- if not (kindIs "bool" $observation.enabled) -}}
-{{- fail "gatewayApi.route.observation.enabled must be boolean" -}}
-{{- end -}}
-{{- $observationEnabled = $observation.enabled -}}
-{{- end -}}
-{{- if $observationEnabled -}}
-{{- if or (not (kindIs "slice" $observation.matches)) (empty $observation.matches) -}}
-{{- fail "gatewayApi.route.observation.matches must be a nonempty list when enabled" -}}
-{{- end -}}
-{{- $matches = concat $matches $observation.matches -}}
-{{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -44,11 +31,11 @@ spec:
     - {{ $.Values.global.gatewayApi.backend.hostname | quote }}
   rules:
     - matches:
-        {{- toYaml $matches | nindent 8 }}
+        {{- toYaml $route.matches | nindent 8 }}
       backendRefs:
         - name: {{ $fullname }}
           port: {{ $backend.Values.service.port }}
-      {{- with .timeouts }}
+      {{- with $route.timeouts }}
       timeouts:
         {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -64,7 +51,7 @@ spec:
                 value: "strict-origin-when-cross-origin"
               - name: X-Content-Type-Options
                 value: "nosniff"
-    {{- with .admin }}
+    {{- with $route.admin }}
     - matches:
         {{- toYaml .matches | nindent 8 }}
       backendRefs:
@@ -75,9 +62,8 @@ spec:
           urlRewrite:
             {{- toYaml .rewrite | nindent 12 }}
     {{- end }}
-{{- end }}
 {{- if $.Values.global.gatewayApi.oidc }}
-{{- with $oidcRoute }}
+{{- with $route.oidc }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -91,9 +77,8 @@ spec:
   hostnames:
     - {{ $.Values.global.gatewayApi.oidc.hostname | quote }}
   rules:
-    {{- with .matches }}
     - matches:
-        {{- toYaml . | nindent 8 }}
+        {{- toYaml .matches | nindent 8 }}
       backendRefs:
         - name: {{ $fullname }}
           port: {{ $backend.Values.service.port }}
@@ -109,7 +94,6 @@ spec:
                 value: "strict-origin-when-cross-origin"
               - name: X-Content-Type-Options
                 value: "nosniff"
-    {{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

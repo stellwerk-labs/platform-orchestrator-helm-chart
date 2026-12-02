@@ -3,31 +3,34 @@ set -eu
 
 chart=${1:-charts/platform-orchestrator}
 rendered=$(mktemp)
-enabled_rendered=$(mktemp)
-trap 'rm -f "$rendered" "$enabled_rendered"' EXIT
+refused=$(mktemp)
+trap 'rm -f "$rendered" "$refused"' EXIT
 
 helm template platform-orchestrator "$chart" \
   --set-string global.gatewayApi.oidc.hostname=oidc.example.test >"$rendered"
 
-helm template platform-orchestrator "$chart" \
-  --set-string global.gatewayApi.oidc.hostname=oidc.example.test \
-  --set control-plane.gatewayApi.route.observation.enabled=true >"$enabled_rendered"
-
-if helm template platform-orchestrator "$chart" --set-string global.gatewayApi.oidc.hostname=oidc.example.test \
-  --set-string control-plane.gatewayApi.route.observation.enabled=true >/dev/null 2>&1; then
-  echo "string observation flag unexpectedly accepted" >&2
-  exit 1
-fi
-if helm template platform-orchestrator "$chart" --set-string global.gatewayApi.oidc.hostname=oidc.example.test \
-  --set control-plane.gatewayApi.route.observation.enabled=true \
-  --set-json 'control-plane.gatewayApi.route.observation.matches=[]' >/dev/null 2>&1; then
-  echo "empty enabled observation routes unexpectedly accepted" >&2
-  exit 1
-fi
+# The routes are part of the chart. A values file that still carries a route
+# list fails rendering instead of silently dropping every newer route.
+refuse() {
+  key=$1
+  shift
+  if helm template platform-orchestrator "$chart" "$@" >"$refused" 2>&1; then
+    echo "route value unexpectedly accepted: $key" >&2
+    exit 1
+  fi
+  grep -qF "$key: routes are part of the chart since 0.13.0; remove it from your values" "$refused" ||
+    { cat "$refused" >&2; exit 1; }
+}
+refuse control-plane.gatewayApi.route --set control-plane.gatewayApi.route.observation.enabled=true
+refuse data-plane.gatewayApi.route \
+  --set-json 'data-plane.gatewayApi.route.matches=[{"path":{"type":"PathPrefix","value":"/orgs"}}]'
+refuse data-plane.gatewayApiOidc.route --set-string global.gatewayApi.oidc.hostname=oidc.example.test \
+  --set-json 'data-plane.gatewayApiOidc.route.matches=[{"path":{"type":"PathPrefix","value":"/"}}]'
+refuse iam.gatewayApi.route --set-string iam.gatewayApi.route.timeouts.request=90s
 
 # Inspect the rendered routes, not the input values: a wrongly nested value
 # otherwise looks correct in source while producing no HTTPRoute at all.
-python3 -B - "$rendered" "$enabled_rendered" <<'PY'
+python3 -B - "$rendered" <<'PY'
 import re
 import sys
 
@@ -47,13 +50,11 @@ def read_routes(filename):
     return routes
 
 routes = read_routes(sys.argv[1])
-enabled_routes = read_routes(sys.argv[2])
 
-def route(service, inventory=None):
-    inventory = routes if inventory is None else inventory
+def route(service):
     name = "platform-orchestrator-" + service
-    assert name in inventory, f"missing rendered HTTPRoute: {name}"
-    backends, paths, document = inventory[name]
+    assert name in routes, f"missing rendered HTTPRoute: {name}"
+    backends, paths, document = routes[name]
     assert backends and all(backend == name.removesuffix("-oidc") for backend in backends), (name, backends)
     return paths, document
 
@@ -272,26 +273,20 @@ for name, (_, _, document) in routes.items():
             assert not matches(rule_paths, path), f"IAM internal path exposed by {name}: {path}"
 assert set(iam_rules) == {False, True}, iam_rules
 
-# The public optional observation contract belongs to Core only. Internal DP
-# transport and canonical IAM membership checks must not become bypass routes.
-enabled_cp, _ = route("control-plane", enabled_routes)
-assert routes.keys() == enabled_routes.keys(), "optional routes changed service inventory"
-for service in ("data-plane", "iam", "data-plane-oidc"):
-    assert route(service) == route(service, enabled_routes), service
-assert all(path in enabled_cp for path in cp), "ordinary Control Plane routes changed"
+# The observation interface belongs to Core only and is always routed. Internal
+# DP transport and canonical IAM membership checks must not become bypass routes.
 observation = "/orgs/atlas/plugins/dev.example.observer/observations/v1/"
 for suffix in ("runs", "runs/run-1", "runs/run-1/redeploy", "requests/request-1",
                "requests/request-1/resolve", "grants/grant-1", "targets/query",
                "redeployments/request-1", "redeployments/request-1/resolve", "pipeline-choices"):
     path = observation + suffix
-    assert not matches(cp, path), f"observation route enabled by default: {path}"
-    assert matches(enabled_cp, path), f"missing enabled Control Plane observation route: {path}"
+    assert matches(cp, path), f"missing Control Plane observation route: {path}"
     assert not matches(dp, path) and not matches(iam, path), f"observation bypass: {path}"
 for path in (observation + "capabilities", observation + "runs/run-1/apply",
              observation + "runs/run-1/redeploy/extra", observation + "targets/query/extra",
              observation + "grants/grant-1/extra", observation.replace("/v1/", "/v2/") + "runs",
              "/internal/orgs/atlas/administrators/user-1"):
-    assert not any(matches(paths, path) for paths in (cp, enabled_cp, dp, iam)), path
+    assert not any(matches(paths, path) for paths in (cp, dp, iam)), path
 
 acknowledgement = "/orgs/atlas/projects/store/envs/prod/deployments/deployment-1/actions/acknowledge-outcome"
 assert not matches(dp, acknowledgement) and not matches(iam, acknowledgement), "outcome acknowledgement belongs to Core only"

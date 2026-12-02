@@ -28,6 +28,18 @@ The chart deploys the following components:
 | **Runner gateway** | runner image | Outbound HTTPS interface for agents and deployment Jobs |
 | **Keycloak** | `keycloak` | Identity provider and SSO |
 
+## API routes
+
+The chart routes the public API of the Control Plane, Data Plane and IAM on
+`global.gatewayApi.backend.hostname`. The route table is part of the chart
+(`files/api-routes.yaml`) and matches the component versions the chart pins,
+so an upgrade brings every route its components serve. Routes are not values:
+since chart 0.13.0, rendering fails while `control-plane`, `data-plane` or
+`iam` still set `gatewayApi.route`, or `data-plane` sets
+`gatewayApiOidc.route`. Remove these keys from your values. The observation
+routes for observer plugins are always on; the former
+`control-plane.gatewayApi.route.observation.enabled` switch no longer exists.
+
 ## Native plugin configuration
 
 The `control-plane.configurationProfiles.nativePluginEntitlements`

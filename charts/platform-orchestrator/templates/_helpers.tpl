@@ -27,20 +27,3 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/name: {{ include "platform-orchestrator.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
-
-{{/*
-Merges an override map over defaults the way Helm merges values: maps merge key
-by key, and any other value, lists included, replaces the default.
-Usage: include "platform-orchestrator.mergeValues" (list $defaults $override) | fromJson
-*/}}
-{{- define "platform-orchestrator.mergeValues" -}}
-{{- $merged := deepCopy (index . 0) -}}
-{{- range $key, $value := index . 1 -}}
-{{- $default := get $merged $key -}}
-{{- if and (kindIs "map" $value) (kindIs "map" $default) -}}
-{{- $value = include "platform-orchestrator.mergeValues" (list $default $value) | fromJson -}}
-{{- end -}}
-{{- $_ := set $merged $key $value -}}
-{{- end -}}
-{{- toJson $merged -}}
-{{- end -}}

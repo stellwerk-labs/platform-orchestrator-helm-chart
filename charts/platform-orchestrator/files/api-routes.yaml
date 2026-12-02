@@ -68,14 +68,10 @@ control-plane:
     - path:
         type: Exact
         value: /platform-settings/job-runners
-  # Optional observation service routes, off unless
-  # control-plane.gatewayApi.route.observation.enabled is set.
-  observation:
-    enabled: false
-    matches:
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/plugins/[^/]+/observations/v1/(runs(/[^/]+(/redeploy)?)?|requests/[^/]+(/resolve)?|grants/[^/]+|redeployments/[^/]+(/resolve)?|targets/query|pipeline-choices)$"
+    # The observation interface of observer plugins.
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/plugins/[^/]+/observations/v1/(runs(/[^/]+(/redeploy)?)?|requests/[^/]+(/resolve)?|grants/[^/]+|redeployments/[^/]+(/resolve)?|targets/query|pipeline-choices)$"
   # The admin API: /admin/orgs is rewritten to /internal/orgs.
   admin:
     matches:
