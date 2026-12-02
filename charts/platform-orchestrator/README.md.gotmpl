@@ -39,6 +39,8 @@ since chart 0.13.0, rendering fails while `control-plane`, `data-plane` or
 `gatewayApiOidc.route`. Remove these keys from your values. The observation
 routes for observer plugins are always on; the former
 `control-plane.gatewayApi.route.observation.enabled` switch no longer exists.
+With Envoy Gateway, the API and OIDC gateways apply header hygiene: they
+remove the request header `Po-Org-Id` before routing.
 
 ## Native plugin configuration
 
