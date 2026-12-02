@@ -1,0 +1,117 @@
+# The public routes of the Core backends, rendered by templates/api-routes.yaml
+# as one HTTPRoute per backend on the API hostname
+# (global.gatewayApi.backend.hostname). `oidc` routes the Data Plane's OIDC
+# discovery documents on global.gatewayApi.oidc.hostname.
+#
+# Each route list names exactly the paths its backend serves publicly. Anything
+# else, in particular every /internal/ path, stays reachable only inside the
+# cluster; `admin` is the one rule that maps a public prefix onto /internal/.
+control-plane:
+  matches:
+    - path:
+        type: RegularExpression
+        value: "/orgs($|/[^/]+($|/(envs|env-types|resource-types|module-providers|runners|runner-rules|modules|module-rules|module-catalogue|module-version-pins|module-version-lifecycle-transactions)($|/.*)|/plugins($|/[^/]+($|/invoke))|/projects($|/[^/]+($|/envs($|/[^/]+($|/(actions/refresh_runner|available-resource-types|deletion-impact)$))))))"
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/module-versions/proposed$"
+    - path:
+        type: RegularExpression
+        value: "^/internal/orgs/[^/]+/projects/[^/]+/envs/[^/]+/module-execution-catalogue$"
+      method: POST
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/drafts/[^/]+/test-snapshots$"
+      method: POST
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/drafts/[^/]+/test-snapshots$"
+      method: OPTIONS
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/draft-test-snapshots/[^/]+$"
+      method: GET
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/draft-test-snapshots/[^/]+$"
+      method: OPTIONS
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/deployment-admissions/[^/]+(/(settle|seal-absence))?$"
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/deployments/[^/]+/actions/acknowledge-outcome$"
+    - path:
+        type: Exact
+        value: /platform-settings/maintenance-status
+    - path:
+        type: RegularExpression
+        value: "^/plugins/[^/]+/maintenance$"
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/plugins/[^/]+/(entitlement|inventory|deployment-reads|authorization-checks|operations/[^/]+(/(modules|authorize|control|check|inventory|resource-events|events|pins(/receipts/[^/]+)?|deployments(/[^/]+/reconcile)?))?)$"
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/plugins/[^/]+/projects/[^/]+/envs/[^/]+/deployments/[^/]+/(logs|outputs)$"
+    - path:
+        type: RegularExpression
+        value: "^/(plugin-packages|plugin-installations(/[^/]+(/(identity|upgrade|organization-mode|actions/[^/]+|organizations/[^/]+))?)?|plugin-entitlement-bundles|plugin-audit-events)$"
+  # Optional observation service routes, off unless
+  # control-plane.gatewayApi.route.observation.enabled is set.
+  observation:
+    enabled: false
+    matches:
+      - path:
+          type: RegularExpression
+          value: "^/orgs/[^/]+/plugins/[^/]+/observations/v1/(runs(/[^/]+(/redeploy)?)?|requests/[^/]+(/resolve)?|grants/[^/]+|redeployments/[^/]+(/resolve)?|targets/query)$"
+  # The admin API: /admin/orgs is rewritten to /internal/orgs.
+  admin:
+    matches:
+      - path:
+          type: PathPrefix
+          value: "/admin/orgs"
+    rewrite:
+      path:
+        type: ReplacePrefixMatch
+        replacePrefixMatch: "/internal/orgs"
+
+data-plane:
+  matches:
+    - path:
+        type: Exact
+        value: /platform-settings/deployments
+    - path:
+        type: Exact
+        value: /platform-settings/cost-estimation
+    - path:
+        type: RegularExpression
+        value: "/orgs/[^/]+/(deployments|deployment-queue|last-deployments|active-resources|metadata-keys)($|/.*)"
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/module-test-deployments$"
+      method: POST
+    - path:
+        type: RegularExpression
+        value: "^/orgs/[^/]+/module-test-deployments$"
+      method: OPTIONS
+  timeouts:
+    request: 45s
+  oidc:
+    matches:
+      - path:
+          type: RegularExpression
+          value: '/\.well-known/(openid-configuration|jwks)$'
+
+iam:
+  matches:
+    - path:
+        type: RegularExpression
+        value: "/(auth/register|auth/logout|auth/login|auth/device|auth/session(/activity)?|platform-settings/sessions|auth/plugin-workload-token|auth/sso/.+|(plugin-workload-bindings(/[^/]+)?)|(platform-principals(/[^/]+(/actions/regenerate)?)?)|(users/.+)|(orgs/[^/]+/members)|(orgs/[^/]+/memberships.*)|(orgs/[^/]+/users/[^/]+/memberships.*)|(orgs/[^/]+/service-users.*)|(orgs/[^/]+/invitations.*)|(orgs/[^/]+/roles.*)|(orgs/[^/]+/permissions)|(orgs/[^/]+/plugins/[^/]+/capabilities)|(orgs/[^/]+/projects/[^/]+/users.*)|(orgs/[^/]+/projects/[^/]+/envs/[^/]+/users.*)|current-user|auth/check-permissions|(devicelogins/.+)|(orgs/[^/]+/scim/group-mappings.*)|(scim/v2/orgs/[^/]+($|/.*)))"
+  admin:
+    matches:
+      - path:
+          type: PathPrefix
+          value: "/admin/orgs"
+    rewrite:
+      path:
+        type: ReplacePrefixMatch
+        replacePrefixMatch: "/internal/orgs"

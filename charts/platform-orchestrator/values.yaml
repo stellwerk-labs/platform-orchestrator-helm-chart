@@ -139,76 +139,6 @@ control-plane:
     # -- Allow the service account to create tokens (needed for Vault auth)
     allowCreateToken: true
 
-  # -- Gateway API HTTPRoute configuration for the control plane
-  gatewayApi:
-    route:
-      # -- Path matching rules for control plane API endpoints
-      matches:
-      - path:
-          type: RegularExpression
-          value: "/orgs($|/[^/]+($|/(envs|env-types|resource-types|module-providers|runners|runner-rules|modules|module-rules|module-catalogue|module-version-pins|module-version-lifecycle-transactions)($|/.*)|/plugins($|/[^/]+($|/invoke))|/projects($|/[^/]+($|/envs($|/[^/]+($|/(actions/refresh_runner|available-resource-types|deletion-impact)$))))))"
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/module-versions/proposed$"
-      - path:
-          type: RegularExpression
-          value: "^/internal/orgs/[^/]+/projects/[^/]+/envs/[^/]+/module-execution-catalogue$"
-        method: POST
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/drafts/[^/]+/test-snapshots$"
-        method: POST
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/drafts/[^/]+/test-snapshots$"
-        method: OPTIONS
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/draft-test-snapshots/[^/]+$"
-        method: GET
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/draft-test-snapshots/[^/]+$"
-        method: OPTIONS
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/deployment-admissions/[^/]+(/(settle|seal-absence))?$"
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/deployments/[^/]+/actions/acknowledge-outcome$"
-      - path:
-          type: Exact
-          value: /platform-settings/maintenance-status
-      - path:
-          type: RegularExpression
-          value: "^/plugins/[^/]+/maintenance$"
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/plugins/[^/]+/(entitlement|inventory|deployment-reads|authorization-checks|operations/[^/]+(/(modules|authorize|control|check|inventory|resource-events|events|pins(/receipts/[^/]+)?|deployments(/[^/]+/reconcile)?))?)$"
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/plugins/[^/]+/projects/[^/]+/envs/[^/]+/deployments/[^/]+/(logs|outputs)$"
-      - path:
-          type: RegularExpression
-          value: "^/(plugin-packages|plugin-installations(/[^/]+(/(identity|upgrade|organization-mode|actions/[^/]+|organizations/[^/]+))?)?|plugin-entitlement-bundles|plugin-audit-events)$"
-      # -- Optional observation service routes. Enable only with the qualified matching server/Runner set; no plugin is installed or licensed by this switch.
-      observation:
-        enabled: false
-        matches:
-          - path:
-              type: RegularExpression
-              value: "^/orgs/[^/]+/plugins/[^/]+/observations/v1/(runs(/[^/]+(/redeploy)?)?|requests/[^/]+(/resolve)?|grants/[^/]+|redeployments/[^/]+(/resolve)?|targets/query)$"
-      # -- Admin API route configuration (rewrites /admin/orgs -> /internal/orgs)
-      admin:
-        matches:
-        - path:
-            type: PathPrefix
-            value: "/admin/orgs"
-        rewrite:
-          path:
-            type: ReplacePrefixMatch
-            replacePrefixMatch: "/internal/orgs"
-
 # -----------------------------------------------------------------------------
 # Data Plane
 # -----------------------------------------------------------------------------
@@ -349,40 +279,6 @@ data-plane:
   serviceAccount:
     # -- Allow the service account to create tokens (needed for Vault auth)
     allowCreateToken: true
-
-  # -- Gateway API HTTPRoute configuration for the data plane
-  gatewayApi:
-    route:
-      # -- Path matching rules for data plane API endpoints
-      matches:
-        - path:
-            type: Exact
-            value: /platform-settings/deployments
-        - path:
-            type: Exact
-            value: /platform-settings/cost-estimation
-        - path:
-            type: RegularExpression
-            value: "/orgs/[^/]+/(deployments|deployment-queue|last-deployments|active-resources|metadata-keys)($|/.*)"
-        - path:
-            type: RegularExpression
-            value: "^/orgs/[^/]+/module-test-deployments$"
-          method: POST
-        - path:
-            type: RegularExpression
-            value: "^/orgs/[^/]+/module-test-deployments$"
-          method: OPTIONS
-      # -- Request timeout for data plane routes
-      timeouts:
-        request: 45s
-
-  # -- Gateway API HTTPRoute for OIDC endpoints (built-in OIDC provider)
-  gatewayApiOidc:
-    route:
-      matches:
-        - path:
-            type: RegularExpression
-            value: '/\.well-known/(openid-configuration|jwks)$'
 
 # -----------------------------------------------------------------------------
 # Runner Gateway
@@ -544,25 +440,6 @@ iam:
           secretName: ""
           key: jwks.json
           mountPath: /etc/stellwerk/plugin-workload/jwks.json
-
-  # -- Gateway API HTTPRoute configuration for IAM
-  gatewayApi:
-    route:
-      # -- Path matching rules for IAM API endpoints (auth, users, roles, etc.)
-      matches:
-        - path:
-            type: RegularExpression
-            value: "/(auth/register|auth/logout|auth/login|auth/device|auth/session(/activity)?|platform-settings/sessions|auth/plugin-workload-token|auth/sso/.+|(plugin-workload-bindings(/[^/]+)?)|(platform-principals(/[^/]+(/actions/regenerate)?)?)|(users/.+)|(orgs/[^/]+/members)|(orgs/[^/]+/memberships.*)|(orgs/[^/]+/users/[^/]+/memberships.*)|(orgs/[^/]+/service-users.*)|(orgs/[^/]+/invitations.*)|(orgs/[^/]+/roles.*)|(orgs/[^/]+/permissions)|(orgs/[^/]+/plugins/[^/]+/capabilities)|(orgs/[^/]+/projects/[^/]+/users.*)|(orgs/[^/]+/projects/[^/]+/envs/[^/]+/users.*)|current-user|auth/check-permissions|(devicelogins/.+)|(orgs/[^/]+/scim/group-mappings.*)|(scim/v2/orgs/[^/]+($|/.*)))"
-      # -- Admin API route configuration (rewrites /admin/orgs -> /internal/orgs)
-      admin:
-        matches:
-          - path:
-              type: PathPrefix
-              value: "/admin/orgs"
-        rewrite:
-          path:
-            type: ReplacePrefixMatch
-            replacePrefixMatch: "/internal/orgs"
 
 # -----------------------------------------------------------------------------
 # Console (Frontend)

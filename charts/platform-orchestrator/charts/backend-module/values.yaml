@@ -121,10 +121,3 @@ otel:
   # -- OTEL environment name (used in resource attributes)
   env: "production"
 
-# -- Gateway API HTTPRoute configuration (created when global Gateway API is enabled)
-gatewayApi:
-  route: {}
-
-# -- Gateway API HTTPRoute for OIDC provider (created when global Gateway API is enabled)
-gatewayApiOidc:
-  route: {}
