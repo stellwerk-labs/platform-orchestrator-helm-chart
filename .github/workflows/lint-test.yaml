@@ -66,6 +66,9 @@ jobs:
       - name: Test Core API route ownership
         run: bash scripts/core-api-route-contract_test.sh
 
+      - name: Test API route coverage against the services' OpenAPI paths
+        run: python3 scripts/api-route-coverage_test.py
+
       - name: Test gateway header hygiene
         run: bash scripts/gateway-header-hygiene-contract_test.sh
 

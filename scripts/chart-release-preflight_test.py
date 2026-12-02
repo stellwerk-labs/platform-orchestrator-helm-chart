@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("preflight", ROOT / "scripts/chart-release-preflight.py")
 PREFLIGHT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PREFLIGHT)
+SYNC_SPEC = importlib.util.spec_from_file_location("sync_api_paths", ROOT / "scripts/sync-api-paths.py")
+SYNC = importlib.util.module_from_spec(SYNC_SPEC)
+SYNC_SPEC.loader.exec_module(SYNC)
 SHA = "0123456789abcdef0123456789abcdef01234567"
 OTHER = "fedcba9876543210fedcba9876543210fedcba98"
 TAG = "v0.7.0-rc.1"
@@ -51,6 +54,31 @@ class ReleaseIdentityTests(unittest.TestCase):
             with self.subTest(tag=tag):
                 result = subprocess.run(["bash", script, tag, "0.7.0-rc.1"], capture_output=True)
                 self.assertNotEqual(result.returncode, 0)
+
+
+class RouteCoverageSnapshotTests(unittest.TestCase):
+    PINS = {"control-plane": ("platform-orchestrator-cp", "v4.2.0"), "iam": ("platform-orchestrator-iam", "v2.9.0")}
+
+    def test_snapshots_from_the_pinned_tags_pass(self):
+        sources = {"control-plane": [("platform-orchestrator-cp", "v4.2.0")],
+                   "iam": [("platform-orchestrator-iam", "v2.9.0")]}
+        self.assertEqual(SYNC.unpinned(self.PINS, sources), [])
+        PREFLIGHT.validate_api_path_snapshots([])
+
+    def test_unreleased_other_or_missing_sources_refuse_publication(self):
+        for source in ([("platform-orchestrator-cp", None)], [("platform-orchestrator-cp", "v4.1.2")],
+                       [("platform-orchestrator-dp", "v4.2.0")], [],
+                       [("platform-orchestrator-cp", "v4.2.0"), ("platform-orchestrator-cp", None)]):
+            sources = {"control-plane": source, "iam": [("platform-orchestrator-iam", "v2.9.0")]}
+            with self.subTest(source=source):
+                self.assertEqual(SYNC.unpinned(self.PINS, sources), ["control-plane"])
+                with self.assertRaises(ValueError):
+                    PREFLIGHT.validate_api_path_snapshots(SYNC.unpinned(self.PINS, sources))
+
+    def test_publication_preflight_checks_the_snapshots(self):
+        source = (ROOT / "scripts/chart-release-preflight.py").read_text()
+        main = source[source.index("def main():"):]
+        self.assertIn("validate_api_path_snapshots(sync.unpinned(pins, ", main)
 
 
 class DuplicatePublicationTests(unittest.TestCase):

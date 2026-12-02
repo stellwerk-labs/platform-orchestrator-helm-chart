@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only identity and duplicate-publication checks for the stock chart."""
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -35,6 +36,12 @@ def remote_commit(tag, refs):
     if base not in values:
         raise ValueError("the release tag must already exist on the remote")
     return values.get(base + "^{}", values[base])
+
+
+def validate_api_path_snapshots(unpinned):
+    if unpinned:
+        raise ValueError("route coverage snapshots must come from the pinned images; run scripts/sync-api-paths.py for "
+                         + ", ".join(unpinned))
 
 
 def validate_absence_status(destination, status):
@@ -113,6 +120,11 @@ def main():
     validate_identity(args.sha, head, local_tag, remote_commit(args.tag, remote))
     if not Path("docs/releases", args.tag + ".md").is_file():
         raise ValueError("reviewed release notes must exist at docs/releases/<tag>.md")
+    spec = importlib.util.spec_from_file_location("sync_api_paths", Path(__file__).with_name("sync-api-paths.py"))
+    sync = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sync)
+    pins = sync.pinned_images()
+    validate_api_path_snapshots(sync.unpinned(pins, {component: sync.snapshot_sources(component) for component in pins}))
     if args.check_unpublished:
         if os.environ.get("GITHUB_REPOSITORY") != REPOSITORY:
             raise ValueError("publication preflight is restricted to the original chart repository")

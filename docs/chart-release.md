@@ -13,6 +13,12 @@ component images or create Git tags.
   reviewed workflow revision, not arbitrary untrusted code with publishing rights.
 - Prepare reviewed release notes at `docs/releases/<tag>.md`, the matching
   `Chart.yaml` version and compatible, already-published component image pins.
+- Refresh the API route coverage snapshots from the pinned Control Plane, Data
+  Plane and IAM tags, with local clones of the three services:
+  `scripts/sync-api-paths.py --source control-plane=<clone> --source
+  data-plane=<clone> --source iam=<clone>`. Preflight refuses snapshots that
+  name an unreleased commit or another tag, and
+  `scripts/api-route-coverage_test.py` checks the routes against them.
 - Create the approved release tag separately according to repository signing
   policy. Supply both the existing tag and its full, lowercase 40-character
   commit SHA. The helper checks identity, not cryptographic tag signatures.

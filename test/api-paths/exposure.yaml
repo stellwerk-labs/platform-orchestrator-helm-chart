@@ -1,0 +1,22 @@
+# Operations a service serves only inside the cluster. The gateway must not
+# route them to that service; every other operation in test/api-paths/ must
+# reach its service through exactly one HTTPRoute.
+#
+# A pattern is an OpenAPI path: `*` stands for one segment and `**` for any
+# rest of the path. A pattern starting with `!` makes matching paths public
+# again; the last matching pattern decides. Every pattern must match an
+# operation of its service.
+control-plane:
+  # Cluster-internal API; the admin rule maps /admin/orgs onto /internal/orgs.
+  - /internal/**
+  # The runtime execution catalogue is the one internal path agents reach
+  # through the authenticated gateway.
+  - "!/internal/orgs/*/projects/*/envs/*/module-execution-catalogue"
+data-plane:
+  - /internal/**
+  # The plugin host's interface: Core calls it directly, and serves the
+  # public observation paths itself.
+  - /orgs/*/plugins/**
+iam:
+  # Gateway authentication, authorisation checks and binding lookups.
+  - /internal/**
