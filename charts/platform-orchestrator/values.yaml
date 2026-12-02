@@ -251,6 +251,21 @@ data-plane:
           secretName: ""
           key: core-bearer-token
           mountPath: /var/run/secrets/stellwerk/deployment-admission/core-bearer-token
+    # -- Sign the commands the Data Plane sends to native agents. The chart
+    # generates the Ed25519 key once, as a PKCS#8 PEM in
+    # `platform-orchestrator-secrets` (`pipelineSigningKey`), and keeps it on
+    # upgrades; each agent verifies with its public half (see the install
+    # notes). To bring your own key, point `secretFiles[0]` at your Secret.
+    # A new key needs every agent to switch to its public half at once.
+    pipelineSigning:
+      enabled: true
+      config:
+        PIPELINE_SIGNING_KEY_FILE: /var/run/secrets/stellwerk/pipeline/signing-key.pem
+      secretFiles:
+        - name: pipeline-signing-key
+          secretName: platform-orchestrator-secrets
+          key: pipelineSigningKey
+          mountPath: /var/run/secrets/stellwerk/pipeline/signing-key.pem
     # -- Trust the API certificate when an issuer that the chart creates
     # (`selfSigned` or `ca`) signs it, so the Data Plane can call the API
     # hostname over HTTPS. It mounts that CA, the `ca.crt` of the API

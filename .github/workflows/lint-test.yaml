@@ -78,6 +78,9 @@ jobs:
       - name: Test ordinary Deployment admission configuration
         run: bash scripts/deployment-admission-contract_test.sh
 
+      - name: Test the native agent path
+        run: bash scripts/agent-path-contract_test.sh
+
       - name: Test offline plugin entitlement configuration
         run: bash scripts/plugin-entitlements-contract_test.sh
 
