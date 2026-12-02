@@ -2,8 +2,8 @@
 set -eu
 
 # Configuration profile fields can follow other values: `enabled`, each
-# setting and each Secret name are rendered with tpl in the backend's scope,
-# and the profile checks apply to the rendered result.
+# setting, each pod annotation and each Secret name are rendered with tpl in
+# the backend's scope, and the profile checks apply to the rendered result.
 
 chart=${1:-charts/platform-orchestrator}
 values=$(mktemp)
@@ -29,6 +29,8 @@ data-plane:
         - CONTRACT_RELEASE
       httpsOrigins:
         - CONTRACT_ORIGIN
+      podAnnotations:
+        checksum/contract: "{{ .Values.global.gatewayApi.backend.hostname | sha256sum }}"
       secretFiles:
         - name: contract-ca
           secretName: '{{ (index .Values.global.gatewayApi.backend.tls.certificateRefs 0).name }}'
@@ -89,13 +91,16 @@ deployment = resource(templated, "Deployment", "platform-orchestrator-data-plane
 assert re.search(r"- name: contract-ca\n\s+mountPath: \"/etc/stellwerk/contract/ca.crt\"\n\s+subPath: secret-value", deployment), deployment
 assert re.search(r"- name: contract-ca\n\s+secret:\n\s+secretName: api-platform-orchestrator-cert\n\s+items:\n\s+- key: ca.crt", deployment), deployment
 
+assert re.search(r'^      annotations:\n        checksum/config: \S+\n        checksum/contract: '
+                 r'"d0c43d3885064d9aeb470214a914a43baec40e1d66dbd46375136b6ac15d2e63"\n    spec:', deployment, re.M), deployment
+
 # `enabled` renders "false": the profile contributes nothing.
 assert "CONTRACT_" not in resource(disabled, "ConfigMap", "platform-orchestrator-data-plane-config")
-assert "contract-ca" not in resource(disabled, "Deployment", "platform-orchestrator-data-plane")
+assert "contract" not in resource(disabled, "Deployment", "platform-orchestrator-data-plane")
 
 # The other backends never see the Data Plane's profile.
 for component in ("control-plane", "iam"):
     assert "CONTRACT_" not in resource(templated, "ConfigMap", f"platform-orchestrator-{component}-config")
 
-print("Configuration profile templates: enabled, settings, Secret names, rendered checks: PASS")
+print("Configuration profile templates: enabled, settings, pod annotations, Secret names, rendered checks: PASS")
 PY

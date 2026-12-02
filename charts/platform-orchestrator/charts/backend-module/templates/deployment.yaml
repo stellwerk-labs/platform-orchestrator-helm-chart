@@ -25,6 +25,11 @@ spec:
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
+        {{- range $profileName := include "backend-module.enabledProfiles" . | fromJsonArray }}
+        {{- range $key, $value := (index $.Values.configurationProfiles $profileName).podAnnotations }}
+        {{ $key }}: {{ tpl (toString $value) $ | quote }}
+        {{- end }}
+        {{- end }}
     spec:
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:

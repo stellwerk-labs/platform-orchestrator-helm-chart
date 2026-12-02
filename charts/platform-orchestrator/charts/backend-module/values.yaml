@@ -100,7 +100,8 @@ config: {}
 # each `secretName` may be a template, rendered with tpl in this backend's scope
 # (for example `"https://{{ .Values.global.gatewayApi.backend.hostname }}"`);
 # a templated `enabled` must render to `true` or `false`, and the checks apply
-# to the rendered values.
+# to the rendered values. `podAnnotations` of an enabled profile, also rendered
+# with tpl, annotate the pod, for example to restart it when a Secret changes.
 configurationProfiles: {}
 #  example:
 #    enabled: false
@@ -112,6 +113,8 @@ configurationProfiles: {}
 #    httpsOrigins:
 #      - FEATURE_PUBLIC_ORIGIN
 #    serviceAccountIssuerDiscovery: false
+#    podAnnotations:
+#      checksum/example-key: "{{ .Values.exampleKeyVersion }}"
 #    secretFiles:
 #      - name: example-key
 #        secretName: example-operator-secret
