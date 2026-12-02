@@ -1,0 +1,32 @@
+{{- $backend := .Values.global.gatewayApi.backend }}
+{{- $frontend := .Values.global.gatewayApi.frontend }}
+{{- $api := printf "%s://%s" (ternary "https" "http" $backend.https) $backend.hostname }}
+{{- $dataPlane := index .Subcharts "data-plane" }}
+{{- $profiles := include "backend-module.enabledProfiles" $dataPlane | fromJsonArray -}}
+Platform Orchestrator {{ .Chart.AppVersion }} is installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+  API:     {{ $api }}
+  Console: {{ ternary "https" "http" $frontend.https }}://{{ $frontend.hostname }}
+
+To connect a native agent, give it:
+
+  The runner gateway URL: {{ $api }}/runner-gateway
+{{- if include "platform-orchestrator.chartIssuesCoreCA" . }}
+
+  The CA that issues the API certificate. Give agents the CA, not the
+  certificate, so that they keep trusting renewed certificates:
+
+    kubectl -n {{ .Release.Namespace }} get secret {{ (index $backend.tls.certificateRefs 0).name }} -o jsonpath='{.data.ca\.crt}' | base64 -d > core-ca.crt
+{{- end }}
+{{- if has "pipelineSigning" $profiles }}
+{{- $signingKey := index $dataPlane.Values.configurationProfiles.pipelineSigning.secretFiles 0 }}
+
+  The verification key, the public half of the Data Plane's pipeline signing
+  key. The Data Plane also logs it at start-up as pipeline_verification_key:
+
+    kubectl -n {{ .Release.Namespace }} get secret {{ tpl $signingKey.secretName $dataPlane }} -o jsonpath='{.data.{{ $signingKey.key | replace "." "\\." }}}' | base64 -d | openssl pkey -pubout -outform DER | tail -c 32 | base64
+{{- end }}
+{{- if not (has "deploymentAdmission" $profiles) }}
+
+Deployment admission is off, so native agents cannot deploy.
+{{- end }}
