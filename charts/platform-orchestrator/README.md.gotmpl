@@ -317,7 +317,7 @@ All secrets are **auto-generated** by the chart (or its subcharts) on first inst
 | `keycloak-db-secret` | `username`, `password` | cnpg-databases | Keycloak |
 | `keycloak-bootstrap-admin` | `username`, `password` | keycloak | Keycloak |
 | `keycloak-client-secret` | `clientSecret` | keycloak | Keycloak, IAM |
-| `platform-orchestrator-secrets` | `natsAuthToken`, `runnerTokenSalt`, `runnerGatewayReceiptKey`, `pipelineSigningKey`, `deploymentAdmissionToken`, `ssoStateSecret`, `superUserToken` | parent chart | Internal messaging, runner gateway, Control Plane, Data Plane, IAM |
+| `platform-orchestrator-secrets` | `natsAuthToken`, `runnerTokenSalt`, `runnerGatewayReceiptKey`, `pipelineSigningKey`, `deploymentAdmissionToken`, `deploymentAdmissionTokenGenerated`, `ssoStateSecret`, `superUserToken` | parent chart | Internal messaging, runner gateway, Control Plane, Data Plane, IAM |
 
 ## Database transport security
 

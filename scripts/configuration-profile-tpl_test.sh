@@ -91,8 +91,8 @@ deployment = resource(templated, "Deployment", "platform-orchestrator-data-plane
 assert re.search(r"- name: contract-ca\n\s+mountPath: \"/etc/stellwerk/contract/ca.crt\"\n\s+subPath: secret-value", deployment), deployment
 assert re.search(r"- name: contract-ca\n\s+secret:\n\s+secretName: api-platform-orchestrator-cert\n\s+items:\n\s+- key: ca.crt", deployment), deployment
 
-assert re.search(r'^      annotations:\n        checksum/config: \S+\n        checksum/contract: '
-                 r'"d0c43d3885064d9aeb470214a914a43baec40e1d66dbd46375136b6ac15d2e63"\n    spec:', deployment, re.M), deployment
+annotations = re.search(r"^      annotations:\n((?:        .*\n)+)    spec:", deployment, re.M).group(1)
+assert '        checksum/contract: "d0c43d3885064d9aeb470214a914a43baec40e1d66dbd46375136b6ac15d2e63"\n' in annotations, annotations
 
 # `enabled` renders "false": the profile contributes nothing.
 assert "CONTRACT_" not in resource(disabled, "ConfigMap", "platform-orchestrator-data-plane-config")

@@ -61,3 +61,28 @@ subchart's configuration profile can use it.
 {{- $backend := .Values.global.gatewayApi.backend -}}
 {{- if and .Values.global.gatewayApi.enabled $certificates.enabled $certificates.createIssuer (has $certificates.issuer.type (list "selfSigned" "ca")) $backend.https $backend.tls }}true{{ end -}}
 {{- end -}}
+
+{{/*
+The Deployment admission token's checksum, a pod annotation of IAM and the
+Data Plane. Both read the token only at start, so a `helm upgrade` after the
+token in platform-orchestrator-secrets changed restarts both together. It is
+"generated" before the Secret exists and while the Secret holds the token the
+chart generated, so installing, and upgrading without a new token, restart
+nothing. It reads only release-wide data, so a subchart's configuration
+profile can use it.
+*/}}
+{{- define "platform-orchestrator.deploymentAdmissionTokenChecksum" -}}
+{{- include "platform-orchestrator.admissionTokenChecksumOf" ((lookup "v1" "Secret" .Release.Namespace "platform-orchestrator-secrets").data | default dict) -}}
+{{- end -}}
+
+{{/*
+The checksum for the data of platform-orchestrator-secrets (base64 values).
+*/}}
+{{- define "platform-orchestrator.admissionTokenChecksumOf" -}}
+{{- $token := get . "deploymentAdmissionToken" | default "" | b64dec -}}
+{{- if or (not $token) (eq (sha256sum $token) (get . "deploymentAdmissionTokenGenerated" | default "" | b64dec)) -}}
+generated
+{{- else -}}
+{{- sha256sum $token -}}
+{{- end -}}
+{{- end -}}

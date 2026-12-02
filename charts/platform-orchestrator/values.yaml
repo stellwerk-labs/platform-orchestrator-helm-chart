@@ -78,17 +78,15 @@ control-plane:
     # -- Ordinary Deployment admission: Core guards each ordinary Deployment
     # against concurrent Pin changes before the Data Plane commits it, and
     # admits only the Data Plane's IAM platform principal named here. By
-    # default that is the admission principal IAM provisions
-    # (`iam.configurationProfiles.deploymentAdmission`). The one identity
+    # default that is the admission principal IAM provisions under its fixed
+    # UUID (`iam.configurationProfiles.deploymentAdmission`). The one identity
     # serves every organization, including organizations created later. To
     # bring your own principal, set its UUID here and its token in
     # `data-plane.configurationProfiles.deploymentAdmission`.
     deploymentAdmission:
       enabled: true
       config:
-        # PLACEHOLDER: the well-known UUID of IAM's admission principal is not
-        # published yet. Until it is, Core refuses every admission callback.
-        DEPLOYMENT_ADMISSION_IDENTITY: "00000000-0000-7200-8000-000000000000"
+        DEPLOYMENT_ADMISSION_IDENTITY: "00000000-0000-7200-8000-000000000001"
       requiredConfig:
         - DEPLOYMENT_ADMISSION_IDENTITY
     # -- Offline licence trust is consumed only by Core. This profile does
@@ -252,6 +250,8 @@ data-plane:
         - DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL
       httpsOrigins:
         - DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL
+      podAnnotations:
+        checksum/deployment-admission-token: '{{ include "platform-orchestrator.deploymentAdmissionTokenChecksum" . }}'
       secretFiles:
         - name: deployment-admission-core-token
           secretName: platform-orchestrator-secrets
@@ -438,15 +438,21 @@ iam:
   # v1alpha) are disabled by default, which keeps the token exchange off and
   # renders no RBAC.
   configurationProfiles:
-    # -- Provision the Data Plane's admission principal: IAM creates the
-    # platform principal that `control-plane.configurationProfiles.deploymentAdmission`
-    # names, with the static token in this file, which the chart generates
-    # once (`deploymentAdmissionToken`) and keeps. Needs an IAM image with the
-    # admission bootstrap. Disable it when you bring your own principal.
+    # -- Provision the Data Plane's admission principal: at start IAM creates
+    # or updates the platform principal with the fixed UUID that
+    # `control-plane.configurationProfiles.deploymentAdmission` names, with
+    # the static token in this file. The chart generates the token once
+    # (`deploymentAdmissionToken`, `SU-` and 64 base64url characters) and
+    # keeps it. IAM and the Data Plane read it only at start: after writing a
+    # new token into the Secret, `helm upgrade` restarts both. Needs an IAM
+    # image with the admission bootstrap. Disable it when you bring your own
+    # principal.
     deploymentAdmission:
       enabled: true
       config:
         DEPLOYMENT_ADMISSION_TOKEN_FILE: /var/run/secrets/stellwerk/deployment-admission/token
+      podAnnotations:
+        checksum/deployment-admission-token: '{{ include "platform-orchestrator.deploymentAdmissionTokenChecksum" . }}'
       secretFiles:
         - name: deployment-admission-token
           secretName: platform-orchestrator-secrets

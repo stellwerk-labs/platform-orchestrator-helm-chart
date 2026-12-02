@@ -15,7 +15,8 @@ disabled=$(mktemp)
 no_envoy=$(mktemp)
 values=$(mktemp)
 refused=$(mktemp)
-trap 'rm -f "$defaults" "$hostname" "$operator" "$disabled" "$no_envoy" "$values" "$refused"' EXIT
+checksums=$(mktemp -d)
+trap 'rm -f "$defaults" "$hostname" "$operator" "$disabled" "$no_envoy" "$values" "$refused"; rm -f "$checksums"/Chart.yaml "$checksums"/rendered "$checksums"/templates/*; rmdir "$checksums/templates" "$checksums"' EXIT
 
 helm template platform-orchestrator "$chart" >"$defaults"
 helm template platform-orchestrator "$chart" --set-string global.gatewayApi.backend.hostname=api.example.com >"$hostname"
@@ -71,7 +72,31 @@ refuse 'configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CO
 refuse 'configurationProfiles.deploymentAdmission.secretFiles[deployment-admission-core-token].secretName is required' \
   --set-json 'data-plane.configurationProfiles.deploymentAdmission.secretFiles=[{"name":"deployment-admission-core-token","key":"k","mountPath":"/k"}]'
 
+# IAM and the Data Plane read the token only at start. Their checksum
+# annotation must stay put while the Secret holds the generated token, and
+# change when an operator writes a new one. helm template has no cluster for
+# lookup, so the chart's helper runs here on Secret data fixtures.
+mkdir "$checksums/templates"
+printf 'apiVersion: v2\nname: checksums\nversion: 0.1.0\n' >"$checksums/Chart.yaml"
+cp "$chart/templates/_helpers.tpl" "$checksums/templates/"
+cat >"$checksums/templates/cases.yaml" <<'TPL'
+{{- $generated := "SU-generatedgeneratedgeneratedgeneratedgeneratedgeneratedgenerated1" }}
+{{- $marker := sha256sum $generated | b64enc }}
+{{- $checksum := "platform-orchestrator.admissionTokenChecksumOf" }}
+installing: {{ include $checksum dict }}
+before-0.13: {{ include $checksum (dict "natsAuthToken" ("x" | b64enc)) }}
+generated: {{ include $checksum (dict "deploymentAdmissionToken" ($generated | b64enc) "deploymentAdmissionTokenGenerated" $marker) }}
+rotated: {{ include $checksum (dict "deploymentAdmissionToken" ("SU-rotated" | b64enc) "deploymentAdmissionTokenGenerated" $marker) }}
+TPL
+helm template checksums "$checksums" >"$checksums/rendered"
+for expected in 'installing: generated' 'before-0.13: generated' 'generated: generated' \
+  "rotated: $(printf 'SU-rotated' | sha256sum | cut -d ' ' -f 1)"; do
+  grep -qx "$expected" "$checksums/rendered" || { echo "admission token checksum is not $expected" >&2; exit 1; }
+done
+
 python3 - "$defaults" "$hostname" "$operator" "$no_envoy" "$disabled" "$identity" "$chart/values.yaml" <<'PY'
+import base64
+import hashlib
 import re
 import sys
 import uuid
@@ -107,15 +132,12 @@ defaults, hostname, operator, no_envoy, disabled, identity, chart_values = sys.a
 dp_token = "/var/run/secrets/stellwerk/deployment-admission/core-bearer-token"
 iam_token = "/var/run/secrets/stellwerk/deployment-admission/token"
 
-# The admission principal's UUID is set in one place, values.yaml. Core starts
-# only with the canonical UUID of a service identity (IAM sets the low bit
-# pair 0b0010 in the version octet); until IAM publishes the well-known UUID
-# this is a placeholder, and Core refuses every admission callback.
+# The admission principal's UUID is set in one place, values.yaml, and is the
+# fixed UUID IAM provisions it under (model.DeploymentAdmissionPrincipalID).
 with open(chart_values, encoding="utf-8") as stream:
     principal = re.findall(r'^        DEPLOYMENT_ADMISSION_IDENTITY: "([^"]*)"$', stream.read(), re.M)
-assert len(principal) == 1, principal
+assert principal == ["00000000-0000-7200-8000-000000000001"], principal
 principal = principal[0]
-assert str(uuid.UUID(principal)) == principal and uuid.UUID(principal).bytes[6] & 0b0010, principal
 
 # Defaults: Core admits the IAM-provisioned principal; the Data Plane presents
 # the generated token at the API hostname; IAM provisions from the same token.
@@ -131,8 +153,18 @@ assert mounted(defaults, "data-plane", "deployment-admission-core-token") == (
 assert mounted(defaults, "iam", "deployment-admission-token") == (
     "platform-orchestrator-secrets", "deploymentAdmissionToken", iam_token)
 assert "deployment-admission" not in resource(defaults, "Deployment", "platform-orchestrator-control-plane")
+# The generated token has IAM's static token format: SU- and canonical padded
+# base64url of at least 33 bytes. IAM refuses to start with anything else.
 secret = resource(defaults, "Secret", "platform-orchestrator-secrets")
-assert re.search(r'^  deploymentAdmissionToken: "[A-Za-z0-9]{64}"$', secret, re.M), "generated admission token"
+token = re.search(r'^  deploymentAdmissionToken: "SU-([A-Za-z0-9]{64})"$', secret, re.M)
+assert token, "generated admission token"
+raw = base64.urlsafe_b64decode(token.group(1))
+assert len(raw) >= 33 and base64.urlsafe_b64encode(raw).decode() == token.group(1), token.group(1)
+marker = re.search(r'^  deploymentAdmissionTokenGenerated: "([0-9a-f]{64})"$', secret, re.M)
+assert marker and marker.group(1) == hashlib.sha256(b"SU-" + token.group(1).encode()).hexdigest(), "generated token marker"
+for component in ("data-plane", "iam"):
+    deployment = resource(defaults, "Deployment", f"platform-orchestrator-{component}")
+    assert '        checksum/deployment-admission-token: "generated"\n' in deployment, component
 
 # An operator's own principal wins everywhere, also without Envoy Gateway.
 for filename in (operator, no_envoy):

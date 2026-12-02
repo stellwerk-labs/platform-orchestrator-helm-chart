@@ -55,7 +55,8 @@ def normalize_generated_secrets(document):
     if identity(document)[1] == "Secret":
         document = re.sub(
             r'(\n  (?:password|clientSecret|natsAuthToken|runnerTokenSalt|'
-            r'runnerGatewayReceiptKey|pipelineSigningKey|deploymentAdmissionToken|ssoStateSecret|superUserToken): )"[^"]+"',
+            r'runnerGatewayReceiptKey|pipelineSigningKey|deploymentAdmissionToken|deploymentAdmissionTokenGenerated|'
+            r'ssoStateSecret|superUserToken): )"[^"]+"',
             r'\1"<generated>"', document,
         )
     return document
