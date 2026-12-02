@@ -15,19 +15,37 @@ OIDC = {"global": {"gatewayApi": {"oidc": {
     "tls": {"certificateRefs": [{"name": "oidc-platform-orchestrator-cert", "kind": "Secret"}]}}}}}
 
 
-def render(certificates=None):
-    values = {"global": {**OIDC["global"], "certificates": certificates or {}}}
+def render(certificates=None, values=None):
+    """Render with an OIDC gateway, the given certificate settings and further values on top."""
+    base = {"global": {**OIDC["global"], "certificates": certificates or {}}}
     with tempfile.TemporaryDirectory(prefix="certificate-issuer-contract-") as directory:
-        path = Path(directory) / "values.json"
-        path.write_text(json.dumps(values), encoding="utf-8")
-        raw = subprocess.check_output(["helm", "template", "platform-orchestrator", str(CHART),
-                                       "--namespace", "platform-orchestrator", "-f", str(path)], timeout=60)
+        command = ["helm", "template", "platform-orchestrator", str(CHART), "--namespace", "platform-orchestrator"]
+        for index, layer in enumerate((base, values or {})):
+            path = Path(directory) / f"values-{index}.json"
+            path.write_text(json.dumps(layer), encoding="utf-8")
+            command += ["-f", str(path)]
+        raw = subprocess.check_output(command, timeout=60)
     encoded = subprocess.check_output(["yq", "-o=json", "-I=0", ".", "-"], input=raw, timeout=30).decode()
     return [json.loads(line) for line in encoded.splitlines() if line.strip() not in ("", "null")]
 
 
 def named(documents, kind):
     return {item["metadata"]["name"]: item for item in documents if item["kind"] == kind}
+
+
+def core_trust(documents, component="data-plane"):
+    """The trust setting and the mounted CA (Secret name, key, mount path) of a backend."""
+    config = named(documents, "ConfigMap")[f"platform-orchestrator-{component}-config"]["data"]
+    pod = named(documents, "Deployment")[f"platform-orchestrator-{component}"]["spec"]["template"]["spec"]
+    volumes = {volume["name"]: volume for volume in pod.get("volumes", [])}
+    mounts = {mount["name"]: mount for mount in pod["containers"][0].get("volumeMounts", [])}
+    mounted = None
+    if "core-ca" in volumes:
+        secret = volumes["core-ca"]["secret"]
+        mount = mounts["core-ca"]
+        mounted = (secret["secretName"], secret["items"][0]["key"], mount["mountPath"], mount["subPath"],
+                   mount["readOnly"])
+    return config.get("SSL_CERT_DIR"), mounted
 
 
 class ChartCATests(unittest.TestCase):
@@ -80,6 +98,39 @@ class ChartCATests(unittest.TestCase):
         documents = render({"enabled": False})
         self.assertEqual(named(documents, "Certificate"), {})
         self.assertEqual(named(documents, "Issuer"), {})
+
+
+class DataPlaneTrustTests(unittest.TestCase):
+    TRUSTED = ("/etc/stellwerk/core-ca",
+               ("api-platform-orchestrator-cert", "ca.crt", "/etc/stellwerk/core-ca/ca.crt", "secret-value", True))
+
+    def test_the_data_plane_trusts_the_ca_of_an_issuer_the_chart_creates(self):
+        for certificates in ({}, {"issuer": {"type": "ca", "ca": {"secretName": "operator-ca"}}}):
+            with self.subTest(certificates=certificates):
+                documents = render(certificates)
+                self.assertEqual(core_trust(documents), self.TRUSTED)
+                for component in ("control-plane", "iam"):
+                    self.assertEqual(core_trust(documents, component), (None, None), component)
+
+    def test_the_mount_follows_a_renamed_api_certificate_secret(self):
+        refs = {"global": {"gatewayApi": {"backend": {"tls": {"certificateRefs": [
+            {"name": "api-tls-v2", "kind": "Secret"}]}}}}}
+        self.assertEqual(core_trust(render(values=refs))[1][0], "api-tls-v2")
+
+    def test_public_or_operator_issued_certificates_need_no_extra_trust(self):
+        for certificates in ({"issuer": {"type": "acme", "acme": {"email": "ops@example.com"}}},
+                             {"createIssuer": False, "issuerRef": {"name": "company-issuer", "kind": "ClusterIssuer"}},
+                             {"enabled": False}):
+            with self.subTest(certificates=certificates):
+                self.assertEqual(core_trust(render(certificates)), (None, None))
+        no_tls = {"global": {"gatewayApi": {"backend": {"https": False}}}}
+        self.assertEqual(core_trust(render(values=no_tls)), (None, None))
+
+    def test_an_operator_can_turn_the_trust_off_or_on(self):
+        profile = lambda enabled: {"data-plane": {"configurationProfiles": {"coreTrust": {"enabled": enabled}}}}
+        self.assertEqual(core_trust(render(values=profile(False))), (None, None))
+        operator_ca = {"createIssuer": False, "issuerRef": {"name": "company-issuer", "kind": "ClusterIssuer"}}
+        self.assertEqual(core_trust(render(operator_ca, values=profile(True))), self.TRUSTED)
 
 
 if __name__ == "__main__":

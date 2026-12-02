@@ -49,3 +49,15 @@ name: {{ include "platform-orchestrator.fullname" . }}-ca
 {{- toYaml .Values.global.certificates.issuerRef -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Whether an issuer that the chart creates (selfSigned through the chart's CA,
+or ca) signs the API certificate, whose Secret then carries that CA as
+`ca.crt`. Renders "true" or nothing; it reads only global values, so a
+subchart's configuration profile can use it.
+*/}}
+{{- define "platform-orchestrator.chartIssuesCoreCA" -}}
+{{- $certificates := .Values.global.certificates -}}
+{{- $backend := .Values.global.gatewayApi.backend -}}
+{{- if and .Values.global.gatewayApi.enabled $certificates.enabled $certificates.createIssuer (has $certificates.issuer.type (list "selfSigned" "ca")) $backend.https $backend.tls }}true{{ end -}}
+{{- end -}}
