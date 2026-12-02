@@ -13,10 +13,13 @@ hostname=$(mktemp)
 operator=$(mktemp)
 disabled=$(mktemp)
 no_envoy=$(mktemp)
+own_token=$(mktemp)
+own_token_values=$(mktemp)
 values=$(mktemp)
 refused=$(mktemp)
 checksums=$(mktemp -d)
-trap 'rm -f "$defaults" "$hostname" "$operator" "$disabled" "$no_envoy" "$values" "$refused"; rm -f "$checksums"/Chart.yaml "$checksums"/rendered "$checksums"/templates/*; rmdir "$checksums/templates" "$checksums"' EXIT
+mkdir "$checksums/templates"
+trap 'rm -f "$defaults" "$hostname" "$operator" "$disabled" "$no_envoy" "$own_token" "$own_token_values" "$values" "$refused"; rm -f "$checksums"/Chart.yaml "$checksums"/rendered "$checksums"/templates/*; rmdir "$checksums/templates" "$checksums"' EXIT
 
 helm template platform-orchestrator "$chart" >"$defaults"
 helm template platform-orchestrator "$chart" --set-string global.gatewayApi.backend.hostname=api.example.com >"$hostname"
@@ -45,6 +48,29 @@ iam:
       enabled: false
 YAML
 helm template platform-orchestrator "$chart" -f "$values" >"$operator"
+
+# Renderers without lookup (helm template, Argo CD) regenerate the chart's
+# Secret on every render, so such installations bring the token in their own
+# Secret for both the Data Plane and IAM, and keep IAM's fixed principal.
+cat >"$own_token_values" <<'YAML'
+data-plane:
+  configurationProfiles:
+    deploymentAdmission:
+      secretFiles:
+        - name: deployment-admission-core-token
+          secretName: admission-token-v1
+          key: token
+          mountPath: /var/run/secrets/stellwerk/deployment-admission/core-bearer-token
+iam:
+  configurationProfiles:
+    deploymentAdmission:
+      secretFiles:
+        - name: deployment-admission-token
+          secretName: admission-token-v1
+          key: token
+          mountPath: /var/run/secrets/stellwerk/deployment-admission/token
+YAML
+helm template platform-orchestrator "$chart" -f "$own_token_values" >"$own_token"
 helm template platform-orchestrator "$chart" -f "$values" --set global.gatewayApi.useEnvoyGateway=false >"$no_envoy"
 helm template platform-orchestrator "$chart" \
   --set control-plane.configurationProfiles.deploymentAdmission.enabled=false \
@@ -76,7 +102,6 @@ refuse 'configurationProfiles.deploymentAdmission.secretFiles[deployment-admissi
 # annotation must stay put while the Secret holds the generated token, and
 # change when an operator writes a new one. helm template has no cluster for
 # lookup, so the chart's helper runs here on Secret data fixtures.
-mkdir "$checksums/templates"
 printf 'apiVersion: v2\nname: checksums\nversion: 0.1.0\n' >"$checksums/Chart.yaml"
 cp "$chart/templates/_helpers.tpl" "$checksums/templates/"
 cat >"$checksums/templates/cases.yaml" <<'TPL'
@@ -94,7 +119,7 @@ for expected in 'installing: generated' 'before-0.13: generated' 'generated: gen
   grep -qx "$expected" "$checksums/rendered" || { echo "admission token checksum is not $expected" >&2; exit 1; }
 done
 
-python3 - "$defaults" "$hostname" "$operator" "$no_envoy" "$disabled" "$identity" "$chart/values.yaml" <<'PY'
+python3 - "$defaults" "$hostname" "$operator" "$no_envoy" "$disabled" "$own_token" "$identity" "$chart/values.yaml" <<'PY'
 import base64
 import hashlib
 import re
@@ -128,7 +153,7 @@ def mounted(filename, component, name):
     return (volume.group(1), volume.group(2), mount.group(1)) if mount else None
 
 
-defaults, hostname, operator, no_envoy, disabled, identity, chart_values = sys.argv[1:]
+defaults, hostname, operator, no_envoy, disabled, own_token, identity, chart_values = sys.argv[1:]
 dp_token = "/var/run/secrets/stellwerk/deployment-admission/core-bearer-token"
 iam_token = "/var/run/secrets/stellwerk/deployment-admission/token"
 
@@ -174,6 +199,11 @@ for filename in (operator, no_envoy):
         "dp-admission-token-v1", "core-bearer-token", dp_token)
     assert admission_config(filename, "iam") == {}
     assert mounted(filename, "iam", "deployment-admission-token") is None
+
+# An operator's own token Secret with IAM's principal: both readers mount it.
+assert admission_config(own_token, "control-plane") == {"DEPLOYMENT_ADMISSION_IDENTITY": principal}
+assert mounted(own_token, "data-plane", "deployment-admission-core-token") == ("admission-token-v1", "token", dp_token)
+assert mounted(own_token, "iam", "deployment-admission-token") == ("admission-token-v1", "token", iam_token)
 
 # All three profiles off: no admission anywhere, as before chart 0.13.
 for component in ("control-plane", "data-plane", "iam"):
