@@ -206,7 +206,7 @@ use a versioned Secret name and roll the Data Plane after a token rotation.
 ## Prerequisites
 
 - Kubernetes 1.27+
-- Helm 3.7 or later
+- Helm 3.14 or later
 - [cert-manager](https://cert-manager.io/) (for TLS certificates)
 - [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) and a gateway controller (e.g., Envoy Gateway)
 - [CloudNativePG Operator](https://cloudnative-pg.io/) (if using the in-cluster PostgreSQL)
@@ -317,7 +317,7 @@ All secrets are **auto-generated** by the chart (or its subcharts) on first inst
 | `keycloak-db-secret` | `username`, `password` | cnpg-databases | Keycloak |
 | `keycloak-bootstrap-admin` | `username`, `password` | keycloak | Keycloak |
 | `keycloak-client-secret` | `clientSecret` | keycloak | Keycloak, IAM |
-| `platform-orchestrator-secrets` | `natsAuthToken`, `runnerTokenSalt`, `runnerGatewayReceiptKey`, `pipelineSigningKey`, `ssoStateSecret`, `superUserToken` | parent chart | Internal messaging, runner gateway, Control Plane, Data Plane, IAM |
+| `platform-orchestrator-secrets` | `natsAuthToken`, `runnerTokenSalt`, `runnerGatewayReceiptKey`, `pipelineSigningKey`, `deploymentAdmissionToken`, `ssoStateSecret`, `superUserToken` | parent chart | Internal messaging, runner gateway, Control Plane, Data Plane, IAM |
 
 ## Database transport security
 

@@ -1,32 +1,36 @@
 #!/bin/sh
 set -eu
 
-# Ordinary Deployment admission: Core names one Data Plane identity for every
-# organization (a plain UUID, no Secret), and the Data Plane mounts that
-# identity's token. Both profiles are off by default and fail closed when
-# incomplete.
+# Ordinary Deployment admission is on by default: IAM provisions the Data
+# Plane's admission principal from a token the chart generates, the Data Plane
+# presents that token at the API hostname, and Core admits only that
+# principal. Operators can bring their own principal or turn admission off.
 
 chart=${1:-charts/platform-orchestrator}
 identity=0199a0c1-1d6e-72f2-8000-00000000000a
 defaults=$(mktemp)
-enabled=$(mktemp)
+hostname=$(mktemp)
+operator=$(mktemp)
+disabled=$(mktemp)
+no_envoy=$(mktemp)
 values=$(mktemp)
 refused=$(mktemp)
-trap 'rm -f "$defaults" "$enabled" "$values" "$refused"' EXIT
+trap 'rm -f "$defaults" "$hostname" "$operator" "$disabled" "$no_envoy" "$values" "$refused"' EXIT
 
 helm template platform-orchestrator "$chart" >"$defaults"
+helm template platform-orchestrator "$chart" --set-string global.gatewayApi.backend.hostname=api.example.com >"$hostname"
 
+# An operator's own principal: its UUID for Core, its token and an
+# authenticating gateway for the Data Plane, and no IAM provisioning.
 cat >"$values" <<YAML
 control-plane:
   configurationProfiles:
     deploymentAdmission:
-      enabled: true
       config:
         DEPLOYMENT_ADMISSION_IDENTITY: "$identity"
 data-plane:
   configurationProfiles:
     deploymentAdmission:
-      enabled: true
       config:
         DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL: https://gateway.example.internal
       secretFiles:
@@ -34,9 +38,18 @@ data-plane:
           secretName: dp-admission-token-v1
           key: core-bearer-token
           mountPath: /var/run/secrets/stellwerk/deployment-admission/core-bearer-token
+iam:
+  configurationProfiles:
+    deploymentAdmission:
+      enabled: false
 YAML
-
-helm template platform-orchestrator "$chart" -f "$values" >"$enabled"
+helm template platform-orchestrator "$chart" -f "$values" >"$operator"
+helm template platform-orchestrator "$chart" -f "$values" --set global.gatewayApi.useEnvoyGateway=false >"$no_envoy"
+helm template platform-orchestrator "$chart" \
+  --set control-plane.configurationProfiles.deploymentAdmission.enabled=false \
+  --set data-plane.configurationProfiles.deploymentAdmission.enabled=false \
+  --set iam.configurationProfiles.deploymentAdmission.enabled=false \
+  --set global.gatewayApi.useEnvoyGateway=false >"$disabled"
 
 # refuse MESSAGE ARGS... requires helm template to fail with MESSAGE.
 refuse() {
@@ -49,19 +62,19 @@ refuse() {
   grep -qF "$message" "$refused" || { cat "$refused" >&2; exit 1; }
 }
 
+refuse 'data-plane.configurationProfiles.deploymentAdmission sends its token to https://api.example.com, which authenticates it only with Envoy Gateway (global.gatewayApi.useEnvoyGateway: false)' \
+  --set-string global.gatewayApi.backend.hostname=api.example.com --set global.gatewayApi.useEnvoyGateway=false
 refuse 'configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_IDENTITY is required' \
-  --set control-plane.configurationProfiles.deploymentAdmission.enabled=true
-refuse 'configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL is required' \
-  --set data-plane.configurationProfiles.deploymentAdmission.enabled=true
+  --set-string control-plane.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_IDENTITY=
 refuse 'configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL must be an HTTPS origin' \
-  -f "$values" --set-string data-plane.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL=http://platform-orchestrator-control-plane:8080
+  --set-string data-plane.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL=http://platform-orchestrator-control-plane:8080
 refuse 'configurationProfiles.deploymentAdmission.secretFiles[deployment-admission-core-token].secretName is required' \
-  --set data-plane.configurationProfiles.deploymentAdmission.enabled=true \
-  --set-string data-plane.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL=https://gateway.example.internal
+  --set-json 'data-plane.configurationProfiles.deploymentAdmission.secretFiles=[{"name":"deployment-admission-core-token","key":"k","mountPath":"/k"}]'
 
-python3 - "$defaults" "$enabled" "$identity" "$chart/values.yaml" <<'PY'
+python3 - "$defaults" "$hostname" "$operator" "$no_envoy" "$disabled" "$identity" "$chart/values.yaml" <<'PY'
 import re
 import sys
+import uuid
 
 
 def resource(filename, kind, name):
@@ -75,46 +88,65 @@ def resource(filename, kind, name):
     )
 
 
-def admission_config(config):
+def admission_config(filename, component):
+    config = resource(filename, "ConfigMap", f"platform-orchestrator-{component}-config")
     return {key: value.strip('"')
             for key, value in re.findall(r"^  (DEPLOYMENT_ADMISSION_[A-Z_]+): (.*)$", config, re.M)}
 
 
-defaults, enabled, identity, chart_values = sys.argv[1:]
+def mounted(filename, component, name):
+    """The Secret (name, key) and mount path of a profile's Secret file, if any."""
+    deployment = resource(filename, "Deployment", f"platform-orchestrator-{component}")
+    mount = re.search(rf"- name: {name}\n\s+mountPath: \"([^\"]+)\"\n\s+subPath: secret-value", deployment)
+    volume = re.search(rf"- name: {name}\n\s+secret:\n\s+secretName: (\S+)\n\s+items:\n\s+- key: (\S+)", deployment)
+    assert bool(mount) == bool(volume), (component, name)
+    return (volume.group(1), volume.group(2), mount.group(1)) if mount else None
 
-# Helm replaces lists, so operators copy the default Secret entry: its mount
-# must be the file the Data Plane reads.
+
+defaults, hostname, operator, no_envoy, disabled, identity, chart_values = sys.argv[1:]
+dp_token = "/var/run/secrets/stellwerk/deployment-admission/core-bearer-token"
+iam_token = "/var/run/secrets/stellwerk/deployment-admission/token"
+
+# The admission principal's UUID is set in one place, values.yaml. Core starts
+# only with the canonical UUID of a service identity (IAM sets the low bit
+# pair 0b0010 in the version octet); until IAM publishes the well-known UUID
+# this is a placeholder, and Core refuses every admission callback.
 with open(chart_values, encoding="utf-8") as stream:
-    data_plane = stream.read().split("\ndata-plane:\n", 1)[1].split("\niam:\n", 1)[0]
-profile = re.search(r"^    deploymentAdmission:\n((?:(?: {6}.*)?\n)+)", data_plane, re.M).group(1)
-token_file = re.search(r"^        DEPLOYMENT_ADMISSION_CORE_BEARER_TOKEN_FILE: (\S+)$", profile, re.M).group(1)
-assert re.findall(r"^          mountPath: (\S+)$", profile, re.M) == [token_file], profile
+    principal = re.findall(r'^        DEPLOYMENT_ADMISSION_IDENTITY: "([^"]*)"$', stream.read(), re.M)
+assert len(principal) == 1, principal
+principal = principal[0]
+assert str(uuid.UUID(principal)) == principal and uuid.UUID(principal).bytes[6] & 0b0010, principal
 
+# Defaults: Core admits the IAM-provisioned principal; the Data Plane presents
+# the generated token at the API hostname; IAM provisions from the same token.
+assert admission_config(defaults, "control-plane") == {"DEPLOYMENT_ADMISSION_IDENTITY": principal}
+assert admission_config(defaults, "data-plane") == {
+    "DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL": "https://api.platform-orchestrator.local",
+    "DEPLOYMENT_ADMISSION_CORE_BEARER_TOKEN_FILE": dp_token,
+}, admission_config(defaults, "data-plane")
+assert admission_config(hostname, "data-plane")["DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL"] == "https://api.example.com"
+assert admission_config(defaults, "iam") == {"DEPLOYMENT_ADMISSION_TOKEN_FILE": iam_token}
+assert mounted(defaults, "data-plane", "deployment-admission-core-token") == (
+    "platform-orchestrator-secrets", "deploymentAdmissionToken", dp_token)
+assert mounted(defaults, "iam", "deployment-admission-token") == (
+    "platform-orchestrator-secrets", "deploymentAdmissionToken", iam_token)
+assert "deployment-admission" not in resource(defaults, "Deployment", "platform-orchestrator-control-plane")
+secret = resource(defaults, "Secret", "platform-orchestrator-secrets")
+assert re.search(r'^  deploymentAdmissionToken: "[A-Za-z0-9]{64}"$', secret, re.M), "generated admission token"
+
+# An operator's own principal wins everywhere, also without Envoy Gateway.
+for filename in (operator, no_envoy):
+    assert admission_config(filename, "control-plane") == {"DEPLOYMENT_ADMISSION_IDENTITY": identity}
+    assert admission_config(filename, "data-plane")["DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL"] == "https://gateway.example.internal"
+    assert mounted(filename, "data-plane", "deployment-admission-core-token") == (
+        "dp-admission-token-v1", "core-bearer-token", dp_token)
+    assert admission_config(filename, "iam") == {}
+    assert mounted(filename, "iam", "deployment-admission-token") is None
+
+# All three profiles off: no admission anywhere, as before chart 0.13.
 for component in ("control-plane", "data-plane", "iam"):
-    config = resource(defaults, "ConfigMap", f"platform-orchestrator-{component}-config")
-    deployment = resource(defaults, "Deployment", f"platform-orchestrator-{component}")
-    assert admission_config(config) == {}, (component, admission_config(config))
-    assert "deployment-admission" not in deployment, component
+    assert admission_config(disabled, component) == {}, component
+    assert "deployment-admission" not in resource(disabled, "Deployment", f"platform-orchestrator-{component}"), component
 
-# Core: one identity for every organization, nothing mounted, no map.
-cp_config = resource(enabled, "ConfigMap", "platform-orchestrator-control-plane-config")
-cp_deployment = resource(enabled, "Deployment", "platform-orchestrator-control-plane")
-assert admission_config(cp_config) == {"DEPLOYMENT_ADMISSION_IDENTITY": identity}, admission_config(cp_config)
-assert "deployment-admission" not in cp_deployment
-assert "DEPLOYMENT_ADMISSION_IDENTITIES_FILE" not in open(enabled, encoding="utf-8").read()
-
-# Data Plane: the gateway origin and the identity's token.
-dp_config = resource(enabled, "ConfigMap", "platform-orchestrator-data-plane-config")
-dp_deployment = resource(enabled, "Deployment", "platform-orchestrator-data-plane")
-assert admission_config(dp_config) == {
-    "DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL": "https://gateway.example.internal",
-    "DEPLOYMENT_ADMISSION_CORE_BEARER_TOKEN_FILE": "/var/run/secrets/stellwerk/deployment-admission/core-bearer-token",
-}, admission_config(dp_config)
-assert "secretName: dp-admission-token-v1" in dp_deployment
-assert 'mountPath: "/var/run/secrets/stellwerk/deployment-admission/core-bearer-token"' in dp_deployment
-
-iam_config = resource(enabled, "ConfigMap", "platform-orchestrator-iam-config")
-assert admission_config(iam_config) == {}, admission_config(iam_config)
-
-print("Deployment admission: disabled defaults, one Core identity, Data Plane token mount, refusals: PASS")
+print("Deployment admission: defaults, API hostname, operator principal, disabled, refusals: PASS")
 PY

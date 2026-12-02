@@ -13,6 +13,18 @@ route list would silently drop every route a later release adds.
 {{- end }}
 {{- end }}
 {{- end }}
+{{- /*
+Without Envoy Gateway the API gateway has no ext-auth that turns the Data
+Plane's admission token into an identity, so admission through the API
+hostname cannot work.
+*/}}
+{{- $dataPlane := index .Subcharts "data-plane" }}
+{{- if and .Values.global.gatewayApi.enabled (not .Values.global.gatewayApi.useEnvoyGateway) (has "deploymentAdmission" (include "backend-module.enabledProfiles" $dataPlane | fromJsonArray)) }}
+{{- $origin := tpl $dataPlane.Values.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL $dataPlane }}
+{{- if eq (trimSuffix "/" $origin) (printf "https://%s" .Values.global.gatewayApi.backend.hostname) }}
+{{- fail (printf "data-plane.configurationProfiles.deploymentAdmission sends its token to %s, which authenticates it only with Envoy Gateway (global.gatewayApi.useEnvoyGateway: false); point DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL at a gateway that authenticates it, or disable the deploymentAdmission profiles of control-plane, data-plane and iam" $origin) }}
+{{- end }}
+{{- end }}
 {{- if .Values.global.gatewayApi.enabled }}
 {{- range $component, $route := .Files.Get "files/api-routes.yaml" | fromYaml }}
 {{- $backend := index $.Subcharts $component }}

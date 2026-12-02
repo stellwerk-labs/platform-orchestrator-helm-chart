@@ -72,20 +72,23 @@ control-plane:
           name: platform-orchestrator-secrets
           key: natsAuthToken
 
-  # -- Optional Control Plane profiles. Each is inert until an operator
-  # enables it and supplies its settings and referenced Secrets.
+  # -- Control Plane profiles. A profile contributes only while `enabled`;
+  # the plugin profiles stay off until an operator supplies their Secrets.
   configurationProfiles:
     # -- Ordinary Deployment admission: Core guards each ordinary Deployment
-    # against concurrent Pin changes before the Data Plane commits it. Set
-    # `DEPLOYMENT_ADMISSION_IDENTITY` to the UUID of the Data Plane's IAM
-    # platform principal with a static token. The one identity serves every
-    # organization, including organizations created later, so adding an
-    # organization needs no change here. Enable together with
+    # against concurrent Pin changes before the Data Plane commits it, and
+    # admits only the Data Plane's IAM platform principal named here. By
+    # default that is the admission principal IAM provisions
+    # (`iam.configurationProfiles.deploymentAdmission`). The one identity
+    # serves every organization, including organizations created later. To
+    # bring your own principal, set its UUID here and its token in
     # `data-plane.configurationProfiles.deploymentAdmission`.
     deploymentAdmission:
-      enabled: false
+      enabled: true
       config:
-        DEPLOYMENT_ADMISSION_IDENTITY: ""
+        # PLACEHOLDER: the well-known UUID of IAM's admission principal is not
+        # published yet. Until it is, Core refuses every admission callback.
+        DEPLOYMENT_ADMISSION_IDENTITY: "00000000-0000-7200-8000-000000000000"
       requiredConfig:
         - DEPLOYMENT_ADMISSION_IDENTITY
     # -- Offline licence trust is consumed only by Core. This profile does
@@ -226,21 +229,24 @@ data-plane:
           name: platform-orchestrator-secrets
           key: runnerTokenSalt
 
-  # -- Optional Data Plane profiles. Each is inert until an operator enables
-  # it and supplies its settings and referenced Secrets. The admission
-  # endpoints are not public: the operator provides the authenticated HTTPS
-  # backend Gateway origin.
+  # -- Optional Data Plane profiles. A profile contributes only while
+  # `enabled`. The admission endpoints are not public: the Data Plane reaches
+  # them through the authenticated HTTPS backend Gateway origin.
   configurationProfiles:
     # -- Ordinary Deployment admission: the Data Plane asks Core to guard each
-    # ordinary Deployment before it commits it, with the token of its IAM
-    # platform principal, the one that
-    # `control-plane.configurationProfiles.deploymentAdmission` names. The
-    # plugin admission checker can be the same principal and token. Enable
-    # together with the Control Plane profile.
+    # ordinary Deployment before it commits it, with the token of the IAM
+    # platform principal that
+    # `control-plane.configurationProfiles.deploymentAdmission` names. By
+    # default it calls the API hostname, which the Data Plane must resolve
+    # and reach over HTTPS from inside the cluster, with the token the chart
+    # generates (`deploymentAdmissionToken`). The gateway turns the token
+    # into an identity only with Envoy Gateway; without it, point the origin
+    # at an authenticating gateway. Disable all three admission profiles to
+    # turn admission off, which also turns off native agents.
     deploymentAdmission:
-      enabled: false
+      enabled: true
       config:
-        DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL: ""
+        DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL: "https://{{ .Values.global.gatewayApi.backend.hostname }}"
         DEPLOYMENT_ADMISSION_CORE_BEARER_TOKEN_FILE: /var/run/secrets/stellwerk/deployment-admission/core-bearer-token
       requiredConfig:
         - DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL
@@ -248,8 +254,8 @@ data-plane:
         - DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL
       secretFiles:
         - name: deployment-admission-core-token
-          secretName: ""
-          key: core-bearer-token
+          secretName: platform-orchestrator-secrets
+          key: deploymentAdmissionToken
           mountPath: /var/run/secrets/stellwerk/deployment-admission/core-bearer-token
     # -- Sign the commands the Data Plane sends to native agents. The chart
     # generates the Ed25519 key once, as a PKCS#8 PEM in
@@ -428,9 +434,24 @@ iam:
           name: platform-orchestrator-secrets
           key: superUserToken
 
-  # -- Plugin workload identity (contract level v1alpha). Both profiles are
-  # disabled by default, which keeps the token exchange off and renders no RBAC.
+  # -- IAM profiles. The plugin workload identity profiles (contract level
+  # v1alpha) are disabled by default, which keeps the token exchange off and
+  # renders no RBAC.
   configurationProfiles:
+    # -- Provision the Data Plane's admission principal: IAM creates the
+    # platform principal that `control-plane.configurationProfiles.deploymentAdmission`
+    # names, with the static token in this file, which the chart generates
+    # once (`deploymentAdmissionToken`) and keeps. Needs an IAM image with the
+    # admission bootstrap. Disable it when you bring your own principal.
+    deploymentAdmission:
+      enabled: true
+      config:
+        DEPLOYMENT_ADMISSION_TOKEN_FILE: /var/run/secrets/stellwerk/deployment-admission/token
+      secretFiles:
+        - name: deployment-admission-token
+          secretName: platform-orchestrator-secrets
+          key: deploymentAdmissionToken
+          mountPath: /var/run/secrets/stellwerk/deployment-admission/token
     # -- Exchange projected Kubernetes ServiceAccount tokens of plugin
     # workloads for short-lived IAM tokens. Enabling it requires
     # `PLUGIN_WORKLOAD_TOKEN_ISSUER` and an IAM image with the exchange. IAM
