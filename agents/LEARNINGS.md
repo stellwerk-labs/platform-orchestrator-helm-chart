@@ -19,3 +19,11 @@ The generated parent README comes from README.md.gotmpl, including release guida
 ## 2026-11-14: Qualified pin and contract preparation
 
 Image pin updates can invalidate deliberate test expectations. Search the existing contracts before hosted CI and place the pinned Helm executable in `PATH`; some shell contracts call `helm` directly. Preserve the assertions and select the existing Python interpreter with its required modules.
+
+
+## 2026-12-02: Chart release candidate for native agents
+
+- A parent template can render in a subchart's scope through `.Subcharts` (Helm 3.7+); `tpl` there needs Helm 3.14+. Named templates are shared, so a subchart's tpl'd value can call a parent helper that reads only global values.
+- `--set list[0].field=x` replaces the whole list entry; tests that override one Secret reference need a values file with the full entry.
+- A checksum of a `lookup`-kept generated value differs between install (nothing to look up) and the first upgrade; compare against a kept marker to avoid a needless restart.
+- `mergeOverwrite` ignores empty values and `false`; it is not Helm's values merge.

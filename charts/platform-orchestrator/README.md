@@ -163,47 +163,24 @@ mount: roll IAM after the cluster rotates its signing keys.
 `PLUGIN_WORKLOAD_STATIC_TOKEN_ADAPTER: v1alpha` keeps static tokens of bound
 service users usable during a migration only; leave it empty in production.
 
-## Ordinary Deployment admission
+## Native agents and Deployment admission
 
-The Data Plane can ask Core to guard each ordinary Deployment against
-concurrent Pin changes before it commits it. Both profiles are off by default;
-enable them together:
+A fresh installation is ready for native agents. The chart generates the
+Data Plane's pipeline signing key and the Deployment admission token once and
+keeps them; IAM provisions the admission principal from that token under a
+fixed UUID; Core admits only that principal; and the Data Plane calls Core at
+`https://<global.gatewayApi.backend.hostname>` for every Deployment, so its
+pods must reach that address. The install notes print the runner gateway URL,
+the CA and the verification key an agent needs. See
+[Agent Runners with the chart](../../docs/agent-runners.md) for the upgrade
+steps, rotation, your own principal or Secrets, and job Runner retirement.
 
-1. As a holder of `plugin_workload_binding_write`, create an IAM platform
-   principal with a static token (`POST /platform-principals`), or reuse the
-   plugin admission checker. It belongs to no organization, so one principal
-   serves every organization.
-2. Store its token as `core-bearer-token` in a Secret and enable
-   `data-plane.configurationProfiles.deploymentAdmission` with that Secret and
-   the authenticated HTTPS backend Gateway origin.
-3. Enable `control-plane.configurationProfiles.deploymentAdmission` with the
-   principal's UUID.
-
-```yaml
-control-plane:
-  configurationProfiles:
-    deploymentAdmission:
-      enabled: true
-      config:
-        DEPLOYMENT_ADMISSION_IDENTITY: "<data-plane-principal-uuid>"
-data-plane:
-  configurationProfiles:
-    deploymentAdmission:
-      enabled: true
-      config:
-        DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL: https://api.example.com
-      secretFiles:
-        - name: deployment-admission-core-token
-          secretName: data-plane-admission-token-v1
-          key: core-bearer-token
-          mountPath: /var/run/secrets/stellwerk/deployment-admission/core-bearer-token
-```
-
-Core admits Deployments of every organization as this one identity, including
-organizations created later, so a new organization needs no change here and no
-restart. Core asks IAM on every callback and refuses any other identity with
-`403 deployment_admission_service_forbidden`. The token is a `subPath` mount:
-use a versioned Secret name and roll the Data Plane after a token rotation.
+The chart keeps generated values with Helm's `lookup`. `helm install`,
+`helm upgrade`, helmfile and tools that run Helm's install and upgrade (such
+as the Terraform Helm provider or Flux) can use them. `helm template`, and
+GitOps tools that render with it (such as Argo CD), regenerate them on every
+render: bring your own Secrets for the signing key and the admission token
+there, as the guide shows.
 
 ## Prerequisites
 
@@ -492,7 +469,7 @@ gateway URL with it.
 | iam.config.NATS_URL | string | `"nats://platform-orchestrator-nats:4222"` | NATS endpoint used for durable identity events |
 | iam.config.OTEL_EXPORTER_OTLP_ENDPOINT | string | `"http://otel-agent-collector.opentelemetry.svc.cluster.local:4317"` | OpenTelemetry collector endpoint |
 | iam.config.PLATFORM_SETTINGS_READERS | string | `""` | Human user UUIDs (comma-separated) allowed to read installation settings. Organization roles do not grant access. |
-| iam.config.PLATFORM_SETTINGS_WRITERS | string | `""` | Human user UUIDs (comma-separated) allowed to change installation settings; writers also read. |
+| iam.config.PLATFORM_SETTINGS_WRITERS | string | `""` | Human user UUIDs (comma-separated) allowed to change installation settings; writers also read. Each must be an existing IAM user. |
 | iam.config.PLUGIN_MANAGER_READERS | string | `""` | Comma-separated user IDs (UUIDs) holding the platform permission `plugin_manager_read` (read the Plugin Manager API). Writers also read, so list read-only operators here. Only users qualify: a service user, the internal system identity or the nil UUID stops IAM from starting. Empty grants read to nobody beyond the writers. |
 | iam.config.PLUGIN_MANAGER_WRITERS | string | `""` | Comma-separated user IDs (UUIDs) holding the platform permission `plugin_manager_write` (manage plugins through the Plugin Manager API), which includes read. Only users qualify, as for the readers. Empty means nobody can manage plugins. |
 | iam.config.SESSION_POLICY_RESET_TO_DEFAULTS | string | `"false"` | Explicit recovery only: reset persisted session policy from environment defaults on IAM startup. Return to false after recovery. |
@@ -604,7 +581,7 @@ to mount additional secrets as environment variables if needed.
 
 ## Secrets
 
-All secrets are **auto-generated** by the chart (or its subcharts) on first install and preserved across upgrades. No pre-existing secrets are required.
+All secrets are **auto-generated** by the chart (or its subcharts) on first install and preserved across upgrades through Helm's `lookup`. No pre-existing secrets are required with `helm install` and `helm upgrade`; renderers without `lookup` regenerate them on every render (see [Native agents and Deployment admission](#native-agents-and-deployment-admission)).
 
 | Secret Name | Keys | Created By | Used By |
 |-------------|------|------------|---------|

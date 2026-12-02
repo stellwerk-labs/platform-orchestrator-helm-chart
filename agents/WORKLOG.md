@@ -30,3 +30,8 @@ Updated 4 qualified public component pins in 5 locations and regenerated the REA
 ## 2026-11-14: Final local source
 
 Prepared the final Data Plane `4.4.0` pin from the published index `cdab42c0f86ec742a8298e4e776c82c170eae4fff1df4cc6011e04165a3b4903`. Its independent original consumer remains a publication hold. Release notes now describe the pinned component set and link the Runner’s existing, version-scoped vendor security disposition. Documentation generation, Helm `4.3.0` lint, release-note Markdown lint and whitespace checks passed. Commit locally for exact source/package comparison; public source, tag, chart and deployment remain held for the required artifact qualifications.
+
+
+## 2026-12-02: Chart release candidate for native agents (local, unpublished)
+
+Built the native agent path on `feat/pipelines-rc-chart-20261202` from `v0.12.4`, following the chart RC design: route table in `files/api-routes.yaml` (refactor proven render-identical against `v0.12.4`), hand-over, pipeline and job Runner routes, route values refused, tpl on profile fields, a chart CA for self-signed installations, Data Plane trust of that CA, the runner gateway's Data Plane authority, a generated pipeline signing key, admission on by default with IAM's admission principal, install notes, gateway header hygiene and an OpenAPI route coverage test. Release pins, `Chart.yaml`, release notes and the local kind DNS step are left to the release cut. Every new branch has default, override and refusal tests; each new assertion was proven by a mutation. See DECISIONS.md and LEARNINGS.md.

@@ -360,7 +360,7 @@ iam:
   config:
     # -- Human user UUIDs (comma-separated) allowed to read installation settings. Organization roles do not grant access.
     PLATFORM_SETTINGS_READERS: ""
-    # -- Human user UUIDs (comma-separated) allowed to change installation settings; writers also read.
+    # -- Human user UUIDs (comma-separated) allowed to change installation settings; writers also read. Each must be an existing IAM user.
     PLATFORM_SETTINGS_WRITERS: ""
     # -- Explicit recovery only: reset persisted session policy from environment defaults on IAM startup. Return to false after recovery.
     SESSION_POLICY_RESET_TO_DEFAULTS: "false"
