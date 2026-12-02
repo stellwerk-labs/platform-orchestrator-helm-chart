@@ -41,6 +41,10 @@ spec:
                   key: natsAuthToken
             - name: CONTROL_PLANE_URL
               value: "http://{{ include "platform-orchestrator.fullname" . }}-control-plane:8080"
+            # Job Runner bundle, result and log calls need the Data Plane's
+            # affirmative legacy receipt, so native material stays out of reach.
+            - name: RUNNER_GATEWAY_DEPLOYMENT_AUTHORITY_DP_URL
+              value: "http://{{ include "backend-module.fullname" (index .Subcharts "data-plane") }}:{{ (index .Subcharts "data-plane").Values.service.port }}"
             - name: RUNNER_TOKEN_SALT
               valueFrom:
                 secretKeyRef:
