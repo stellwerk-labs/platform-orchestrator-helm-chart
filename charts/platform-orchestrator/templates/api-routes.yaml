@@ -38,7 +38,7 @@ metadata:
     {{- include "backend-module.labels" $backend | nindent 4 }}
 spec:
   parentRefs:
-    - name: {{ $.Release.Name }}-backend-gateway
+    - name: {{ include "platform-orchestrator.fullname" $ }}-backend-gateway
   hostnames:
     - {{ $.Values.global.gatewayApi.backend.hostname | quote }}
   rules:
@@ -85,7 +85,7 @@ metadata:
     {{- include "backend-module.labels" $backend | nindent 4 }}
 spec:
   parentRefs:
-    - name: {{ $.Release.Name }}-oidc-gateway
+    - name: {{ include "platform-orchestrator.fullname" $ }}-oidc-gateway
   hostnames:
     - {{ $.Values.global.gatewayApi.oidc.hostname | quote }}
   rules:

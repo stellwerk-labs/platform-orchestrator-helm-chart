@@ -28,6 +28,18 @@ refuse data-plane.gatewayApiOidc.route --set-string global.gatewayApi.oidc.hostn
   --set-json 'data-plane.gatewayApiOidc.route.matches=[{"path":{"type":"PathPrefix","value":"/"}}]'
 refuse iam.gatewayApi.route --set-string iam.gatewayApi.route.timeouts.request=90s
 
+# The Core routes attach to the chart's Gateways under any release name.
+for release in platform-orchestrator other; do
+  helm template "$release" "$chart" --set-string global.gatewayApi.oidc.hostname=oidc.example.test |
+    yq ea -o=json -I=0 '[.] | {"gateways": [.[] | select(.kind == "Gateway") | .metadata.name],
+      "parents": [.[] | select(.kind == "HTTPRoute") | select(.spec.rules[0].backendRefs[0].name |
+        test("-(control-plane|data-plane|iam)$")) | .spec.parentRefs[].name]}' - |
+    python3 -c 'import json, sys
+inventory = json.load(sys.stdin)
+assert len(inventory["parents"]) == 4 and set(inventory["parents"]) <= set(inventory["gateways"]), inventory' ||
+    { echo "Core routes do not attach to the Gateways of release $release" >&2; exit 1; }
+done
+
 # Inspect the rendered routes, not the input values: a wrongly nested value
 # otherwise looks correct in source while producing no HTTPRoute at all.
 python3 -B - "$rendered" <<'PY'
