@@ -34,3 +34,10 @@ Image pin updates can invalidate deliberate test expectations. Search the existi
 - Mounting a leaf certificate Secret's `ca.crt` races its re-issue on upgrade; mount the issuing CA's own Secret.
 - Compare hosts parsed from URLs (`urlParse`, lower case, default port stripped), not URL strings.
 - Writing YAML lines next to a `toYaml` map hides duplicate keys; build one map and refuse a second owner.
+
+
+## 2026-12-03: Header hygiene in the routes, kind gateway DNS
+
+- `helmfile sync` with `installed: false` uninstalls that release; to leave a release alone, do not select it.
+- CoreDNS `rewrite name exact A B` needs `answer auto` (or an answer rule) for resolvers that compare the answer name with the question, Go's among them.
+- The chart's NATS dependency is not committed (`*.tgz` is ignored): an install from a clean tree needs `helm dependency build` first, as `ct lint` does in CI.

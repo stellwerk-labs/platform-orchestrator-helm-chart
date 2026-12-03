@@ -40,3 +40,13 @@ Built the native agent path on `feat/pipelines-rc-chart-20261202` from `v0.12.4`
 ## 2026-12-03: Chart release candidate, review fix round (local, unpublished)
 
 Acted on an independent clean-code review: routes attach to the Gateways under any release name; the Data Plane trusts the chart CA's own Secret (no upgrade race; CA now `<issuerRef.name>-ca`) and keeps the image's certificate directory; the admission guard moved to `templates/validate.yaml` and refuses half-enabled admission, any spelling of the API host and an API gateway without HTTPS; profile pod annotations are one map with named owners; the route coverage test also checks every rule reaches an operation; path snapshots come from the Control Plane integration commit and the newer Data Plane commit, one source each. Docs wording fixed. See DECISIONS.md and LEARNINGS.md.
+
+
+## 2026-12-03: Header hygiene in the routes, kind gateway DNS, first cluster rehearsal (local, unpublished)
+
+- `a60dfa8` moves header hygiene from one ClientTrafficPolicy per Gateway into every rule of the routes to the Control Plane, the Data Plane (with OIDC), IAM and the runner gateway, through one helper (`platform-orchestrator.routeRule`). Rendered output differs from the parent only by the appended filter and the two policies that are gone. Each new assertion of `gateway-header-hygiene-contract_test.sh` was proven by a mutation (8).
+- `f8f53d6` is design commit 11: `scripts/kind-gateway-dns.sh` adds one CoreDNS rewrite per Gateway listener hostname to the Envoy Service in front of that Gateway; helmfile runs it after the chart where `kindGatewayDNS` is set (envs/local). Its contract test was proven by 11 mutations.
+- `935741e` follows a review: the DNS script names the Gateway without an Envoy Service, and the test's check that only envs/local sets the flag can fail now (a negated command never trips `set -e`).
+- `d0f6864` corrects the docs: Console Administration tabs (Maintenance, Job Runners), maintenance off before the plan-only check (the Data Plane refuses Deployments during maintenance; a plan asks Core for no admission), and the plugin CA rule of Control Plane 4.2.0-rc.3.
+- The cluster rehearsal (`release cluster-rehearse` in stellwerk-release, `examples/cluster-rehearsal-20261203.toml`) installs this chart on kind and checks the 11 points of the chart report; logs under `release-state/logs/cluster-rehearsal-20261203/`.
+- Checks: the 25 contract steps of `lint-test.yaml` and `ct lint --all` green at every commit, with `LC_ALL=C PYTHONDONTWRITEBYTECODE=1`.

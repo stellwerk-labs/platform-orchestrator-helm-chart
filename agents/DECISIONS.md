@@ -37,3 +37,9 @@ Keep the Casbin test’s exact image assertion. Update its IAM version and diges
 - The chart CA is named after the chart's issuer (`<issuerRef.name>-ca`): a subchart's profile cannot compute the parent chart's full name, and the Data Plane must mount the CA's own Secret, which exists before any certificate it issues.
 - Admission refusals cover what cannot work and nothing more: Data Plane without Core, Data Plane on the IAM-provisioned token without IAM provisioning, and the chart's API gateway without Envoy Gateway or HTTPS. Core or IAM ahead of the Data Plane stays allowed. A Core identity that differs from IAM's fixed principal while the Data Plane uses IAM's token is not checked: the guard would need the UUID a second time.
 - Path snapshots take one source per component again, now that the Control Plane release work is one integration commit.
+
+
+## 2026-12-03: Header hygiene in the routes, kind gateway DNS
+
+- Header hygiene is a `RequestHeaderModifier` filter on every route rule to the Core backends and the runner gateway, not a ClientTrafficPolicy: a route filter applies on HTTP and HTTPS listeners, with merged or separate Gateways and on any Gateway API implementation. On Envoy Gateway with `mergeGateways`, a ClientTrafficPolicy on a Gateway whose HTTP listener shares port 80 with other Gateways is reported Invalid and leaves that listener out. One mechanism, rendered from one helper, so a new rule cannot miss it. IAM's routes keep the coverage they had under the Gateway-wide policy.
+- The kind DNS step rewrites names in CoreDNS to the Envoy Service (with `answer auto`), found from the Gateway's own Service or, with `mergeGateways`, its GatewayClass's; it is a helmfile hook of envs/local only, never part of the chart.
