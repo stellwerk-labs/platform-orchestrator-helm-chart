@@ -49,7 +49,7 @@ def route_rules():
                 elif item["type"] == "ExtensionRef":
                     regex = regexes[item["extensionRef"]["name"]]
                     rewrite = (regex["pattern"], regex["substitution"])
-            for backend in rule["backendRefs"]:
+            for backend in rule.get("backendRefs", []):
                 component = backend["name"].removeprefix("platform-orchestrator-")
                 if component in COMPONENTS:
                     found += [(component, match.get("method"), match["path"]["type"], match["path"]["value"], rewrite)

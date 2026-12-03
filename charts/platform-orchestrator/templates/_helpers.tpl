@@ -135,3 +135,46 @@ Usage: include "platform-orchestrator.routeRule" (dict "matches" <list> "service
           - Po-Org-Id
 {{- end -}}
 
+{{/*
+The parent of a route on one of the chart's Gateways. With TLS on (the
+Gateway's `https` flag), the API, the Console, OIDC discovery and Keycloak are
+served over HTTPS only: routes attach to the `https` listener, and the `http`
+listener only redirects (platform-orchestrator.httpsRedirect).
+Usage: include "platform-orchestrator.parentRef" (dict "name" <Gateway name> "gateway" <global.gatewayApi.<gateway>>)
+*/}}
+{{- define "platform-orchestrator.parentRef" -}}
+- name: {{ .name }}
+  {{- if .gateway.https }}
+  sectionName: https
+  {{- end }}
+{{- end -}}
+
+{{/*
+With both listeners on, the one route of a Gateway's `http` listener: a 308
+redirect to https that keeps the host, path, query and method. Routes with an
+exact path, such as cert-manager's HTTP-01 solver routes, still win over it.
+Usage: include "platform-orchestrator.httpsRedirect" (dict "root" $ "name" <Gateway name> "gateway" <global.gatewayApi.<gateway>>)
+*/}}
+{{- define "platform-orchestrator.httpsRedirect" -}}
+{{- if and .gateway.http .gateway.https }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .name }}-redirect
+  labels:
+    {{- include "platform-orchestrator.labels" .root | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ .name }}
+      sectionName: http
+  hostnames:
+    - {{ .gateway.hostname | quote }}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 308
+{{- end }}
+{{- end -}}

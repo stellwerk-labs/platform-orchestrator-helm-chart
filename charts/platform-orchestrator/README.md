@@ -41,7 +41,16 @@ routes for observer plugins are always on; the former
 `control-plane.gatewayApi.route.observation.enabled` switch no longer exists.
 Every route to the Control Plane, the Data Plane (including OIDC discovery),
 IAM and the runner gateway applies header hygiene: it removes the request header
-`Po-Org-Id`, which no product component sends, on the HTTP and the HTTPS listener.
+`Po-Org-Id`, which no product component sends, on every listener it serves.
+
+With TLS on (a Gateway's `https: true`), the API, the Console, OIDC discovery
+and Keycloak are served over HTTPS only: every route attaches to the Gateway's
+`https` listener, and its `http` listener answers each request with a 308
+redirect to the same URL on https (route `<Gateway>-redirect`). Clients
+configured with `http://` get that redirect; configure them with `https://`.
+The `http` listener stays for routes with an exact path, such as cert-manager's
+HTTP-01 solver routes, which win over the redirect. With `https: false`, routes
+attach as before and nothing redirects.
 
 ## Native plugin configuration
 
@@ -396,7 +405,7 @@ gateway URL with it.
 | global.certificates.issuer.acme.email | string | `""` | Email address for ACME registration |
 | global.certificates.issuer.acme.privateKeySecretRef | string | `"letsencrypt-account-key"` | Name of the secret to store the ACME account private key |
 | global.certificates.issuer.acme.server | string | `"https://acme-v02.api.letsencrypt.org/directory"` | ACME server URL |
-| global.certificates.issuer.acme.solvers | list | `[]` | ACME challenge solvers configuration Example HTTP-01 solver:   - http01:       ingress:         class: envoy-gateway |
+| global.certificates.issuer.acme.solvers | list | `[]` | ACME challenge solvers configuration Example HTTP-01 solver on the chart's Gateways (with the default release name), whose exact challenge paths win over the https redirect of the http listeners:   - http01:       gatewayHTTPRoute:         parentRefs:           - name: platform-orchestrator-backend-gateway             sectionName: http           - name: platform-orchestrator-frontend-gateway             sectionName: http           - name: platform-orchestrator-keycloak-gateway             sectionName: http |
 | global.certificates.issuer.ca | object | `{"secretName":"ca-key-pair"}` | CA issuer configuration (used when type is "ca") Requires a pre-existing secret with tls.crt and tls.key |
 | global.certificates.issuer.ca.secretName | string | `"ca-key-pair"` | Name of the secret containing the CA certificate key pair |
 | global.certificates.issuerRef | object | `{"kind":"ClusterIssuer","name":"platform-orchestrator-issuer"}` | Reference to the cert-manager issuer to use for certificates |
@@ -421,7 +430,7 @@ gateway URL with it.
 | global.gatewayApi.backend.extAuth.port | int | `8080` | Service port for ext auth |
 | global.gatewayApi.backend.extAuth.service | string | `"platform-orchestrator-iam"` | Service name for ext auth (IAM service) |
 | global.gatewayApi.backend.hostname | string | `"api.platform-orchestrator.local"` | Hostname for the API gateway |
-| global.gatewayApi.backend.http | bool | `true` | Enable HTTP listener (port 80) |
+| global.gatewayApi.backend.http | bool | `true` | Enable HTTP listener (port 80). With `https` on, it only redirects to https (308) |
 | global.gatewayApi.backend.https | bool | `true` | Enable HTTPS listener (port 443) |
 | global.gatewayApi.backend.tls | object | `{"certificateRefs":[{"kind":"Secret","name":"api-platform-orchestrator-cert"}]}` | TLS configuration for the HTTPS listener |
 | global.gatewayApi.backend.tls.certificateRefs | list | `[{"kind":"Secret","name":"api-platform-orchestrator-cert"}]` | Certificate references for TLS termination |
@@ -430,13 +439,13 @@ gateway URL with it.
 | global.gatewayApi.frontend | object | `{"cors":{"allowCredentials":true,"allowMethods":["GET","POST","PUT","PATCH","DELETE","OPTIONS"],"allowOrigins":["https://*.platform-orchestrator.local"],"maxAge":"24h"},"hostname":"console.platform-orchestrator.local","http":true,"https":true,"tls":{"certificateRefs":[{"kind":"Secret","name":"console-platform-orchestrator-cert"}]}}` | Frontend (Console) gateway configuration |
 | global.gatewayApi.frontend.cors | object | `{"allowCredentials":true,"allowMethods":["GET","POST","PUT","PATCH","DELETE","OPTIONS"],"allowOrigins":["https://*.platform-orchestrator.local"],"maxAge":"24h"}` | CORS configuration for the frontend gateway |
 | global.gatewayApi.frontend.hostname | string | `"console.platform-orchestrator.local"` | Hostname for the console gateway |
-| global.gatewayApi.frontend.http | bool | `true` | Enable HTTP listener (port 80) |
+| global.gatewayApi.frontend.http | bool | `true` | Enable HTTP listener (port 80). With `https` on, it only redirects to https (308) |
 | global.gatewayApi.frontend.https | bool | `true` | Enable HTTPS listener (port 443) |
 | global.gatewayApi.frontend.tls | object | `{"certificateRefs":[{"kind":"Secret","name":"console-platform-orchestrator-cert"}]}` | TLS configuration for the HTTPS listener |
 | global.gatewayApi.frontend.tls.certificateRefs | list | `[{"kind":"Secret","name":"console-platform-orchestrator-cert"}]` | Certificate references for TLS termination |
 | global.gatewayApi.keycloak | object | `{"hostname":"keycloak.platform-orchestrator.local","http":true,"https":true,"tls":{"certificateRefs":[{"kind":"Secret","name":"keycloak-platform-orchestrator-cert"}]}}` | Keycloak gateway configuration |
 | global.gatewayApi.keycloak.hostname | string | `"keycloak.platform-orchestrator.local"` | Hostname for the Keycloak gateway |
-| global.gatewayApi.keycloak.http | bool | `true` | Enable HTTP listener (port 80) |
+| global.gatewayApi.keycloak.http | bool | `true` | Enable HTTP listener (port 80). With `https` on, it only redirects to https (308) |
 | global.gatewayApi.keycloak.https | bool | `true` | Enable HTTPS listener (port 443) |
 | global.gatewayApi.keycloak.tls | object | `{"certificateRefs":[{"kind":"Secret","name":"keycloak-platform-orchestrator-cert"}]}` | TLS configuration for the HTTPS listener |
 | global.gatewayApi.keycloak.tls.certificateRefs | list | `[{"kind":"Secret","name":"keycloak-platform-orchestrator-cert"}]` | Certificate references for TLS termination |

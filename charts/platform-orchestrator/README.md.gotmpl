@@ -41,7 +41,16 @@ routes for observer plugins are always on; the former
 `control-plane.gatewayApi.route.observation.enabled` switch no longer exists.
 Every route to the Control Plane, the Data Plane (including OIDC discovery),
 IAM and the runner gateway applies header hygiene: it removes the request header
-`Po-Org-Id`, which no product component sends, on the HTTP and the HTTPS listener.
+`Po-Org-Id`, which no product component sends, on every listener it serves.
+
+With TLS on (a Gateway's `https: true`), the API, the Console, OIDC discovery
+and Keycloak are served over HTTPS only: every route attaches to the Gateway's
+`https` listener, and its `http` listener answers each request with a 308
+redirect to the same URL on https (route `<Gateway>-redirect`). Clients
+configured with `http://` get that redirect; configure them with `https://`.
+The `http` listener stays for routes with an exact path, such as cert-manager's
+HTTP-01 solver routes, which win over the redirect. With `https: false`, routes
+attach as before and nothing redirects.
 
 ## Native plugin configuration
 

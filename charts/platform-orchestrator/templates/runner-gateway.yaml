@@ -99,7 +99,7 @@ metadata:
     {{- include "platform-orchestrator.labels" . | nindent 4 }}
 spec:
   parentRefs:
-    - name: {{ include "platform-orchestrator.fullname" . }}-backend-gateway
+    {{- include "platform-orchestrator.parentRef" (dict "name" (printf "%s-backend-gateway" (include "platform-orchestrator.fullname" .)) "gateway" .Values.global.gatewayApi.backend) | nindent 4 }}
   hostnames:
     - {{ .Values.global.gatewayApi.backend.hostname | quote }}
   rules:

@@ -9,7 +9,7 @@ metadata:
     {{- include "keycloak.labels" $ | nindent 4 }}
 spec:
   parentRefs:
-    - name: {{ $.Release.Name }}-keycloak-gateway
+    {{- include "platform-orchestrator.parentRef" (dict "name" (printf "%s-keycloak-gateway" $.Release.Name) "gateway" .) | nindent 4 }}
   hostnames:
     - {{ .hostname | quote }}
   rules:

@@ -60,6 +60,10 @@ This guide covers the default path first; the choices come at the end.
    pipeline pages load. A plan does not ask Core for admission; the first
    Deployment that applies does.
 
+With TLS on, the API, the Console, OIDC discovery and Keycloak are served over
+HTTPS only: a request to `http://` gets a 308 redirect to `https://`. Configure
+octl, Terraform and every other client with `https://`.
+
 ## Connect an agent
 
 The install notes (`helm status platform-orchestrator`) print the commands

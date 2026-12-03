@@ -73,7 +73,7 @@ metadata:
     {{- include "console.labels" $ | nindent 4 }}
 spec:
   parentRefs:
-    - name: {{ $.Release.Name }}-frontend-gateway
+    {{- include "platform-orchestrator.parentRef" (dict "name" (printf "%s-frontend-gateway" $.Release.Name) "gateway" $.Values.global.gatewayApi.frontend) | nindent 4 }}
   hostnames:
     - {{ $.Values.global.gatewayApi.frontend.hostname | quote }}
   rules:

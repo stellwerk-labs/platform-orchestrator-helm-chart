@@ -32,6 +32,7 @@ spec:
       {{- end }}
   {{- end }}
 
+{{ include "platform-orchestrator.httpsRedirect" (dict "root" $ "name" (printf "%s-backend-gateway" (include "platform-orchestrator.fullname" $)) "gateway" .) }}
 {{- if $.Values.global.gatewayApi.useEnvoyGateway }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -96,6 +97,7 @@ spec:
       {{- end }}
   {{- end }}
 
+{{ include "platform-orchestrator.httpsRedirect" (dict "root" $ "name" (printf "%s-frontend-gateway" (include "platform-orchestrator.fullname" $)) "gateway" .) }}
 {{- if $.Values.global.gatewayApi.useEnvoyGateway }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -148,6 +150,7 @@ spec:
         {{- end }}
       {{- end }}
   {{- end }}
+{{ include "platform-orchestrator.httpsRedirect" (dict "root" $ "name" (printf "%s-oidc-gateway" (include "platform-orchestrator.fullname" $)) "gateway" .) }}
 {{- end }}
 
 {{- with .Values.global.gatewayApi.keycloak }}
@@ -183,6 +186,7 @@ spec:
         {{- end }}
       {{- end }}
   {{- end }}
+{{ include "platform-orchestrator.httpsRedirect" (dict "root" $ "name" (printf "%s-keycloak-gateway" (include "platform-orchestrator.fullname" $)) "gateway" .) }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -38,7 +38,7 @@ def rules_by_route(filename, services):
     """The rules of each HTTPRoute that sends traffic to one of SERVICES."""
     return {item["metadata"]["name"]: item["spec"]["rules"] for item in documents(filename)
             if item["kind"] == "HTTPRoute"
-            and any(ref["name"] in services for rule in item["spec"]["rules"] for ref in rule["backendRefs"])}
+            and any(ref["name"] in services for rule in item["spec"]["rules"] for ref in rule.get("backendRefs", []))}
 
 
 defaults, other, no_envoy = sys.argv[1:]
