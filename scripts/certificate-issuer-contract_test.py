@@ -54,22 +54,30 @@ class ChartCATests(unittest.TestCase):
         self.assertEqual(named(documents, "ClusterIssuer")["platform-orchestrator-issuer"]["spec"],
                          {"selfSigned": {}})
         certificates = named(documents, "Certificate")
-        ca = certificates.pop("platform-orchestrator-ca")["spec"]
+        ca = certificates.pop("platform-orchestrator-issuer-ca")["spec"]
         self.assertEqual(ca, {
             "isCA": True,
             "commonName": "platform-orchestrator CA",
-            "secretName": "platform-orchestrator-ca",
+            "secretName": "platform-orchestrator-issuer-ca",
             "duration": "87600h",
             "privateKey": {"algorithm": "ECDSA", "size": 256, "rotationPolicy": "Never"},
             "issuerRef": {"kind": "ClusterIssuer", "name": "platform-orchestrator-issuer"},
         })
         issuers = named(documents, "Issuer")
-        self.assertEqual(set(issuers), {"platform-orchestrator-ca"})
-        self.assertEqual(issuers["platform-orchestrator-ca"]["spec"], {"ca": {"secretName": "platform-orchestrator-ca"}})
+        self.assertEqual(set(issuers), {"platform-orchestrator-issuer-ca"})
+        self.assertEqual(issuers["platform-orchestrator-issuer-ca"]["spec"],
+                         {"ca": {"secretName": "platform-orchestrator-issuer-ca"}})
         self.assertEqual(set(certificates), LEAVES)
         for name, certificate in certificates.items():
             self.assertEqual(certificate["spec"]["issuerRef"],
-                             {"kind": "Issuer", "name": "platform-orchestrator-ca"}, name)
+                             {"kind": "Issuer", "name": "platform-orchestrator-issuer-ca"}, name)
+
+    def test_the_ca_is_named_after_the_chart_issuer(self):
+        documents = render({"issuerRef": {"name": "site-issuer", "kind": "ClusterIssuer"}})
+        self.assertEqual(set(named(documents, "Issuer")), {"site-issuer-ca"})
+        ca = named(documents, "Certificate")["site-issuer-ca"]["spec"]
+        self.assertEqual((ca["secretName"], ca["issuerRef"]),
+                         ("site-issuer-ca", {"kind": "ClusterIssuer", "name": "site-issuer"}))
 
     def test_ca_and_acme_issuers_sign_the_gateway_certificates_directly(self):
         for issuer in ({"type": "ca", "ca": {"secretName": "operator-ca"}},
@@ -100,22 +108,32 @@ class ChartCATests(unittest.TestCase):
         self.assertEqual(named(documents, "Issuer"), {})
 
 
+def trusted(secret):
+    """The Data Plane trusts `ca.crt` of the Secret next to the image's own certificate directory."""
+    return ("/etc/ssl/certs:/etc/stellwerk/core-ca",
+            (secret, "ca.crt", "/etc/stellwerk/core-ca/ca.crt", "secret-value", True))
+
+
+CA_ISSUER = {"issuer": {"type": "ca", "ca": {"secretName": "operator-ca"}}}
+RENAMED_API_SECRET = {"global": {"gatewayApi": {"backend": {"tls": {"certificateRefs": [
+    {"name": "api-tls-v2", "kind": "Secret"}]}}}}}
+
+
 class DataPlaneTrustTests(unittest.TestCase):
-    TRUSTED = ("/etc/stellwerk/core-ca",
-               ("api-platform-orchestrator-cert", "ca.crt", "/etc/stellwerk/core-ca/ca.crt", "secret-value", True))
+    def test_the_data_plane_trusts_the_chart_ca_itself(self):
+        # The CA's own Secret exists before it issues the API certificate, so a
+        # Data Plane that starts during an upgrade never mounts an older root.
+        documents = render()
+        self.assertEqual(core_trust(documents), trusted("platform-orchestrator-issuer-ca"))
+        for component in ("control-plane", "iam"):
+            self.assertEqual(core_trust(documents, component), (None, None), component)
+        self.assertEqual(core_trust(render(values=RENAMED_API_SECRET)), trusted("platform-orchestrator-issuer-ca"))
+        renamed_issuer = {"issuerRef": {"name": "site-issuer", "kind": "ClusterIssuer"}}
+        self.assertEqual(core_trust(render(renamed_issuer)), trusted("site-issuer-ca"))
 
-    def test_the_data_plane_trusts_the_ca_of_an_issuer_the_chart_creates(self):
-        for certificates in ({}, {"issuer": {"type": "ca", "ca": {"secretName": "operator-ca"}}}):
-            with self.subTest(certificates=certificates):
-                documents = render(certificates)
-                self.assertEqual(core_trust(documents), self.TRUSTED)
-                for component in ("control-plane", "iam"):
-                    self.assertEqual(core_trust(documents, component), (None, None), component)
-
-    def test_the_mount_follows_a_renamed_api_certificate_secret(self):
-        refs = {"global": {"gatewayApi": {"backend": {"tls": {"certificateRefs": [
-            {"name": "api-tls-v2", "kind": "Secret"}]}}}}}
-        self.assertEqual(core_trust(render(values=refs))[1][0], "api-tls-v2")
+    def test_with_the_ca_issuer_the_data_plane_trusts_the_api_certificate_ca(self):
+        self.assertEqual(core_trust(render(CA_ISSUER)), trusted("api-platform-orchestrator-cert"))
+        self.assertEqual(core_trust(render(CA_ISSUER, values=RENAMED_API_SECRET)), trusted("api-tls-v2"))
 
     def test_public_or_operator_issued_certificates_need_no_extra_trust(self):
         for certificates in ({"issuer": {"type": "acme", "acme": {"email": "ops@example.com"}}},
@@ -130,7 +148,7 @@ class DataPlaneTrustTests(unittest.TestCase):
         profile = lambda enabled: {"data-plane": {"configurationProfiles": {"coreTrust": {"enabled": enabled}}}}
         self.assertEqual(core_trust(render(values=profile(False))), (None, None))
         operator_ca = {"createIssuer": False, "issuerRef": {"name": "company-issuer", "kind": "ClusterIssuer"}}
-        self.assertEqual(core_trust(render(operator_ca, values=profile(True))), self.TRUSTED)
+        self.assertEqual(core_trust(render(operator_ca, values=profile(True))), trusted("api-platform-orchestrator-cert"))
 
 
 if __name__ == "__main__":

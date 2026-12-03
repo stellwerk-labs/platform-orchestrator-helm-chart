@@ -62,10 +62,12 @@ below for your installation. An agent needs three things:
 
 1. **The gateway CA** (`gateway_ca_file`), when the chart issues the API
    certificate. Give the agent the CA, not the certificate: certificates
-   renew, the CA stays.
+   renew, the CA stays. With the default `selfSigned` issuer it is in the
+   chart's CA Secret (with the `ca` issuer, read `ca.crt` of
+   `api-platform-orchestrator-cert` instead):
 
    ```bash
-   kubectl -n platform-orchestrator get secret api-platform-orchestrator-cert \
+   kubectl -n platform-orchestrator get secret platform-orchestrator-issuer-ca \
      -o jsonpath='{.data.ca\.crt}' | base64 -d > gateway-ca.crt
    ```
 
@@ -97,7 +99,7 @@ native agent and point the Runner rules at it.
 | Core's admission identity | `control-plane.configurationProfiles.deploymentAdmission` | That UUID |
 | Data Plane admission | `data-plane.configurationProfiles.deploymentAdmission` | Calls `https://<API hostname>` with the token |
 | Data Plane trust | `data-plane.configurationProfiles.coreTrust` | Trusts the chart-issued CA next to the system roots, when the chart's issuer is `selfSigned` or `ca` |
-| Gateway CA | Certificate and Issuer `platform-orchestrator-ca` | For the `selfSigned` issuer: 10 years, the key never rotates |
+| Gateway CA | Certificate, Secret and Issuer `<issuerRef.name>-ca`, by default `platform-orchestrator-issuer-ca` | For the `selfSigned` issuer: 10 years, the key never rotates |
 | Runner gateway | `RUNNER_GATEWAY_DEPLOYMENT_AUTHORITY_DP_URL` | The Data Plane Service: job Runners keep access only to their own Deployments |
 
 The token is as sensitive as the admin token: it authorizes Deployment

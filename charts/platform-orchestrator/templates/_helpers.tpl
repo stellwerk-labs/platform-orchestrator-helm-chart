@@ -39,12 +39,20 @@ certificates of the gateways. Renders "true" or nothing.
 {{- end -}}
 
 {{/*
+The name of the chart's CA: its Certificate, Secret and Issuer. It derives from
+global values only, so a subchart's configuration profile can name it too.
+*/}}
+{{- define "platform-orchestrator.chartCAName" -}}
+{{- printf "%s-ca" .Values.global.certificates.issuerRef.name -}}
+{{- end -}}
+
+{{/*
 The issuer of the gateways' certificates: the chart's CA, or the configured issuer.
 */}}
 {{- define "platform-orchestrator.certificateIssuerRef" -}}
 {{- if include "platform-orchestrator.chartCA" . -}}
 kind: Issuer
-name: {{ include "platform-orchestrator.fullname" . }}-ca
+name: {{ include "platform-orchestrator.chartCAName" . }}
 {{- else -}}
 {{- toYaml .Values.global.certificates.issuerRef -}}
 {{- end -}}
@@ -52,14 +60,27 @@ name: {{ include "platform-orchestrator.fullname" . }}-ca
 
 {{/*
 Whether an issuer that the chart creates (selfSigned through the chart's CA,
-or ca) signs the API certificate, whose Secret then carries that CA as
-`ca.crt`. Renders "true" or nothing; it reads only global values, so a
-subchart's configuration profile can use it.
+or ca) signs the API certificate. Renders "true" or nothing; it reads only
+global values, so a subchart's configuration profile can use it.
 */}}
 {{- define "platform-orchestrator.chartIssuesCoreCA" -}}
 {{- $certificates := .Values.global.certificates -}}
 {{- $backend := .Values.global.gatewayApi.backend -}}
-{{- if and .Values.global.gatewayApi.enabled $certificates.enabled $certificates.createIssuer (has $certificates.issuer.type (list "selfSigned" "ca")) $backend.https $backend.tls }}true{{ end -}}
+{{- $caIssuer := and .Values.global.gatewayApi.enabled $certificates.enabled $certificates.createIssuer (eq $certificates.issuer.type "ca") -}}
+{{- if and (or (include "platform-orchestrator.chartCA" .) $caIssuer) $backend.https $backend.tls }}true{{ end -}}
+{{- end -}}
+
+{{/*
+The Secret whose `ca.crt` is the CA of the API certificate: the chart's CA
+itself, which exists before it issues anything, or else the API certificate's
+Secret. Reads only global values.
+*/}}
+{{- define "platform-orchestrator.coreCASecret" -}}
+{{- if include "platform-orchestrator.chartCA" . -}}
+{{- include "platform-orchestrator.chartCAName" . -}}
+{{- else -}}
+{{- (index .Values.global.gatewayApi.backend.tls.certificateRefs 0).name -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

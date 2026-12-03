@@ -59,7 +59,7 @@ notes() {
 has() { grep -qxF -- "$1" "$notes" || { cat "$notes" >&2; echo "notes lack: $1" >&2; exit 1; }; }
 lacks() { ! grep -qF -- "$1" "$notes" || { cat "$notes" >&2; echo "notes unexpectedly show: $1" >&2; exit 1; }; }
 
-ca_command="    kubectl -n platform-orchestrator get secret api-platform-orchestrator-cert -o jsonpath='{.data.ca\\.crt}' | base64 -d > core-ca.crt"
+ca_command="    kubectl -n platform-orchestrator get secret platform-orchestrator-issuer-ca -o jsonpath='{.data.ca\\.crt}' | base64 -d > gateway-ca.crt"
 derive='base64 -d | openssl pkey -pubout -outform DER | tail -c 32 | base64'
 notes --set-string global.gatewayApi.backend.hostname=api.example.com
 has '  The runner gateway URL: https://api.example.com/runner-gateway'
@@ -77,6 +77,9 @@ openssl pkey -in "$key" -pubout -outform DER | head -c 12 | od -An -tx1 | tr -d 
 own_key agent-signing-v1
 notes -f "$own_key"
 has "    kubectl -n platform-orchestrator get secret agent-signing-v1 -o jsonpath='{.data.signing-key\\.pem}' | $derive"
+
+notes --set global.certificates.issuer.type=ca
+has "    kubectl -n platform-orchestrator get secret api-platform-orchestrator-cert -o jsonpath='{.data.ca\\.crt}' | base64 -d > gateway-ca.crt"
 
 notes --set global.certificates.issuer.type=acme \
   --set data-plane.configurationProfiles.pipelineSigning.enabled=false \

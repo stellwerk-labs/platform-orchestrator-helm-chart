@@ -23,7 +23,7 @@ spec:
   {{- end }}
 {{- end }}
 {{- if include "platform-orchestrator.chartCA" . }}
-{{- $ca := printf "%s-ca" (include "platform-orchestrator.fullname" .) }}
+{{- $ca := include "platform-orchestrator.chartCAName" . }}
 ---
 # The chart's CA. Its key never rotates, so agents, the Data Plane and
 # browsers that trust it once keep trusting every renewed certificate.

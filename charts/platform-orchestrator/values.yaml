@@ -274,17 +274,17 @@ data-plane:
           mountPath: /var/run/secrets/stellwerk/pipeline/signing-key.pem
     # -- Trust the API certificate when an issuer that the chart creates
     # (`selfSigned` or `ca`) signs it, so the Data Plane can call the API
-    # hostname over HTTPS. It mounts that CA, the `ca.crt` of the API
-    # certificate Secret, as an extra certificate directory: the image's CA
-    # bundle stays trusted. Public ACME certificates and an operator's own
-    # issuer turn it off; set `enabled` to override.
+    # hostname over HTTPS. It mounts that CA, the `ca.crt` of the chart's CA
+    # Secret (or, for `ca`, of the API certificate Secret), as an extra
+    # certificate directory next to the image's own. Public ACME certificates
+    # and an operator's own issuer turn it off; set `enabled` to override.
     coreTrust:
       enabled: '{{ include "platform-orchestrator.chartIssuesCoreCA" . }}'
       config:
-        SSL_CERT_DIR: /etc/stellwerk/core-ca
+        SSL_CERT_DIR: /etc/ssl/certs:/etc/stellwerk/core-ca
       secretFiles:
         - name: core-ca
-          secretName: '{{ (index .Values.global.gatewayApi.backend.tls.certificateRefs 0).name }}'
+          secretName: '{{ include "platform-orchestrator.coreCASecret" . }}'
           key: ca.crt
           mountPath: /etc/stellwerk/core-ca/ca.crt
     # -- Native external-deployment admission for plugin dispatches, with the
@@ -613,9 +613,10 @@ global:
     # -- Issuer configuration (only used when createIssuer is true)
     issuer:
       # -- Issuer type: "selfSigned", "ca", or "acme". With "selfSigned" the
-      # self-signed issuer signs one CA, `<release fullname>-ca` (10 years,
-      # its key never rotates), and that CA issues the gateway certificates.
-      # Trust the CA once: it is the `ca.crt` of every gateway certificate Secret.
+      # self-signed issuer signs one CA, `<issuerRef.name>-ca` (10 years, its
+      # key never rotates), and that CA issues the gateway certificates.
+      # Trust the CA once: it is the `ca.crt` of its Secret and of every
+      # gateway certificate Secret.
       type: selfSigned
       # -- CA issuer configuration (used when type is "ca")
       # Requires a pre-existing secret with tls.crt and tls.key

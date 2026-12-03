@@ -16,7 +16,7 @@ To connect a native agent, give it:
   The CA that issues the API certificate. Give agents the CA, not the
   certificate, so that they keep trusting renewed certificates:
 
-    kubectl -n {{ .Release.Namespace }} get secret {{ (index $backend.tls.certificateRefs 0).name }} -o jsonpath='{.data.ca\.crt}' | base64 -d > core-ca.crt
+    kubectl -n {{ .Release.Namespace }} get secret {{ include "platform-orchestrator.coreCASecret" . }} -o jsonpath='{.data.ca\.crt}' | base64 -d > gateway-ca.crt
 {{- end }}
 {{- if has "pipelineSigning" $profiles }}
 {{- $signingKey := index $dataPlane.Values.configurationProfiles.pipelineSigning.secretFiles 0 }}
