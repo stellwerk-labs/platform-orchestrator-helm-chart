@@ -43,7 +43,9 @@ done
 # Inspect the rendered routes, not the input values: a wrongly nested value
 # otherwise looks correct in source while producing no HTTPRoute at all.
 python3 -B - "$rendered" <<'PY'
+import json
 import re
+import subprocess
 import sys
 
 def read_routes(filename):
@@ -264,8 +266,8 @@ for document, suffix in ((cp_document, "test-snapshots$"),
 
 # IAM's /internal/ API (gateway ext-auth, Core authorisation checks, workload
 # binding lookups) is cluster-only. Every rendered rule that reaches IAM either
-# matches public paths only or is the admin rule mapping /admin/orgs onto
-# /internal/orgs; nothing else may rewrite into /internal/.
+# matches public paths only or is IAM's admin rule; nothing else rewrites into
+# /internal/.
 iam_rules = []
 for name, (_, _, document) in routes.items():
     for rule in re.split(r"^    - ", document.split("\n  rules:\n", 1)[-1], flags=re.M)[1:]:
@@ -273,17 +275,63 @@ for name, (_, _, document) in routes.items():
             continue
         rule_paths = [(kind, value.strip().strip("\"'")) for kind, value in
                       re.findall(r"\bpath:\s*\n\s*type: (\w+)\s*\n\s*value: (.+)", rule)]
-        rewrites = re.findall(r"(replacePrefixMatch|replaceFullPath): (\S+)", rule)
-        iam_rules.append(bool(rewrites))
-        if rewrites or "URLRewrite" in rule:
-            assert rule_paths == [("PathPrefix", "/admin/orgs")], (name, rule_paths)
-            assert rewrites == [("replacePrefixMatch", "/internal/orgs")], (name, rewrites)
+        admin = "kind: HTTPRouteFilter" in rule
+        iam_rules.append(admin)
+        assert "URLRewrite" not in rule and "replacePrefixMatch" not in rule, (name, rule)
+        if admin:
             continue
         for path in ("/internal/authenticate", "/internal/authorize",
                      "/internal/plugin-workload-bindings", "/internal/platform-principals", "/internal/orgs/atlas/members",
                      "/internal/orgs/atlas/module-version-pins/pin-1/actions/override"):
             assert not matches(rule_paths, path), f"IAM internal path exposed by {name}: {path}"
-assert set(iam_rules) == {False, True}, iam_rules
+assert sorted(iam_rules) == [False, True], iam_rules
+
+# The admin API: /admin/orgs/... reaches /internal/orgs/... of Core or of IAM.
+# IAM's rule matches exactly IAM's own admin operations, so it outranks Core's
+# /admin/orgs prefix there and nowhere else. Both lists come from the OpenAPI
+# snapshots.
+def admin_paths(service):
+    with open(f"test/api-paths/{service}.txt", encoding="utf-8") as stream:
+        paths = {line.split()[1] for line in stream if line.startswith(("GET ", "POST ", "PUT ", "PATCH ", "DELETE "))}
+    return sorted(re.sub(r"\{[^}]+\}", "x1", "/admin" + path.removeprefix("/internal")) for path in paths
+                  if path.startswith("/internal/orgs"))
+
+documents = [json.loads(line) for line in subprocess.check_output(
+    ["yq", "-o=json", "-I=0", ".", sys.argv[1]], timeout=60).decode().splitlines() if line.strip() not in ("", "null")]
+def admin_rule(route):
+    rules = [rule for rule in route["spec"]["rules"]
+             if any(f["type"] in ("URLRewrite", "ExtensionRef") for f in rule.get("filters", []))]
+    assert len(rules) == 1, (route["metadata"]["name"], rules)
+    return rules[0]
+route_by_name = {d["metadata"]["name"]: d for d in documents if d["kind"] == "HTTPRoute"}
+core_admin = admin_rule(route_by_name["platform-orchestrator-control-plane"])
+iam_admin = admin_rule(route_by_name["platform-orchestrator-iam"])
+assert [m["path"] for m in core_admin["matches"]] == [{"type": "PathPrefix", "value": "/admin/orgs"}], core_admin
+assert [f["urlRewrite"] for f in core_admin["filters"] if f["type"] == "URLRewrite"] == [
+    {"path": {"type": "ReplacePrefixMatch", "replacePrefixMatch": "/internal/orgs"}}], core_admin
+assert all(m["path"]["type"] == "RegularExpression" for m in iam_admin["matches"]), iam_admin
+reference = [f["extensionRef"] for f in iam_admin["filters"] if f["type"] == "ExtensionRef"]
+assert reference == [{"group": "gateway.envoyproxy.io", "kind": "HTTPRouteFilter", "name": "platform-orchestrator-iam-admin"}], reference
+filters = {d["metadata"]["name"]: d for d in documents if d["kind"] == "HTTPRouteFilter"}
+assert filters["platform-orchestrator-iam-admin"]["spec"] == {"urlRewrite": {"path": {
+    "type": "ReplaceRegexMatch", "replaceRegexMatch": {"pattern": "^/admin/orgs/", "substitution": "/internal/orgs/"}}}}, filters
+def iam_admin_matches(path):
+    return any(re.fullmatch(m["path"]["value"], path) for m in iam_admin["matches"])
+iam_paths, core_paths = admin_paths("iam"), admin_paths("control-plane")
+assert iam_paths and len(core_paths) > 10, (iam_paths, core_paths)
+# Exactly the snapshot's operations: one alternative per path below the organization.
+with open("test/api-paths/iam.txt", encoding="utf-8") as stream:
+    tails = sorted({re.sub(r"\{[^}]+\}", "[^/]+", line.split()[1].split("/", 4)[4]) for line in stream
+                    if re.match(r"\w+ /internal/orgs/\{orgId\}/", line)})
+expected = "^/admin/orgs/[^/]+/(" + "|".join(tails) + ")$"
+assert [m["path"]["value"] for m in iam_admin["matches"]] == [expected], (iam_admin["matches"], expected)
+for path in iam_paths:
+    assert iam_admin_matches(path), f"IAM admin operation not on IAM's admin rule: {path}"
+for path in core_paths:
+    assert not iam_admin_matches(path), f"Core admin operation taken by IAM's admin rule: {path}"
+    assert path == "/admin/orgs" or path.startswith("/admin/orgs/"), path
+for path in ("/admin/orgs/x1/memberships/extra", "/admin/orgs/x1/actions/other", "/admin/orgs", "/admin/orgs/x1"):
+    assert not iam_admin_matches(path), f"IAM's admin rule matches beyond its operations: {path}"
 
 # The observation interface belongs to Core only and is always routed. Internal
 # DP transport and canonical IAM membership checks must not become bypass routes.
@@ -310,3 +358,11 @@ assert "name: platform-orchestrator-backend-gateway" in cp_document
 assert "replacePrefixMatch: /internal/orgs" in cp_document
 print("Core API route ownership and isolation: PASS")
 PY
+
+# Without Envoy Gateway there is no HTTPRouteFilter, so no IAM admin rule; the
+# admin API is Core's alone.
+helm template platform-orchestrator "$chart" --set global.gatewayApi.useEnvoyGateway=false \
+  --set-string data-plane.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL=https://auth.example.internal \
+  >"$refused"
+test "$(yq 'select(.kind == "HTTPRouteFilter") | .metadata.name' "$refused")" = ""
+test "$(yq 'select(.kind == "HTTPRoute" and .metadata.name == "platform-orchestrator-iam") | .spec.rules | length' "$refused")" = 1

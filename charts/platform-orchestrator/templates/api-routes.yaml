@@ -38,8 +38,28 @@ spec:
   rules:
     {{- include "platform-orchestrator.routeRule" (merge (dict "matches" $route.matches "timeouts" $route.timeouts "filters" $responseHeaders) $service) | nindent 4 }}
     {{- with $route.admin }}
+    {{- if .rewrite }}
     {{- include "platform-orchestrator.routeRule" (merge (dict "matches" .matches "filters" (list (dict "type" "URLRewrite" "urlRewrite" .rewrite))) $service) | nindent 4 }}
+    {{- else if $.Values.global.gatewayApi.useEnvoyGateway }}
+    {{- $rewrite := dict "type" "ExtensionRef" "extensionRef" (dict "group" "gateway.envoyproxy.io" "kind" "HTTPRouteFilter" "name" (printf "%s-admin" $fullname)) }}
+    {{- include "platform-orchestrator.routeRule" (merge (dict "matches" .matches "filters" (list $rewrite)) $service) | nindent 4 }}
     {{- end }}
+    {{- end }}
+{{- if and $route.admin $route.admin.regexRewrite $.Values.global.gatewayApi.useEnvoyGateway }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: {{ $fullname }}-admin
+  labels:
+    {{- include "backend-module.labels" $backend | nindent 4 }}
+spec:
+  urlRewrite:
+    path:
+      type: ReplaceRegexMatch
+      replaceRegexMatch:
+        {{- toYaml $route.admin.regexRewrite | nindent 8 }}
+{{- end }}
 {{- if $.Values.global.gatewayApi.oidc }}
 {{- with $route.oidc }}
 ---

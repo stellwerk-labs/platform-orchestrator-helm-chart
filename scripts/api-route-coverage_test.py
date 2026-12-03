@@ -28,17 +28,27 @@ def as_json(*command, data=None):
 
 
 def route_rules():
-    """(component, method or None, path match type, value, rewritten prefix or None) of every rule
-    that reaches a Core backend."""
+    """(component, method or None, path match type, value, rewrite or None) of every rule that reaches a
+    Core backend. A rewrite is (pattern, substitution) of the path, from a URLRewrite prefix replacement or
+    from the regular expression of the Envoy Gateway HTTPRouteFilter the rule references."""
     raw = subprocess.check_output(["helm", "template", "platform-orchestrator", str(CHART),
                                    "--set-string", "global.gatewayApi.oidc.hostname=oidc.example.test"], timeout=60)
+    documents = as_json(".", "-", data=raw)
+    regexes = {item["metadata"]["name"]: item["spec"]["urlRewrite"]["path"]["replaceRegexMatch"]
+               for item in documents if item["kind"] == "HTTPRouteFilter"}
     found = []
-    for route in as_json(".", "-", data=raw):
+    for route in documents:
         if route["kind"] != "HTTPRoute":
             continue
         for rule in route["spec"]["rules"]:
-            rewrite = next((item["urlRewrite"]["path"]["replacePrefixMatch"] for item in rule.get("filters", [])
-                            if item["type"] == "URLRewrite"), None)
+            rewrite = None
+            for item in rule.get("filters", []):
+                if item["type"] == "URLRewrite":
+                    match = rule["matches"][0]["path"]["value"]
+                    rewrite = ("^" + re.escape(match), item["urlRewrite"]["path"]["replacePrefixMatch"])
+                elif item["type"] == "ExtensionRef":
+                    regex = regexes[item["extensionRef"]["name"]]
+                    rewrite = (regex["pattern"], regex["substitution"])
             for backend in rule["backendRefs"]:
                 component = backend["name"].removeprefix("platform-orchestrator-")
                 if component in COMPONENTS:
@@ -102,12 +112,19 @@ class RouteCoverageTests(unittest.TestCase):
     def test_every_route_rule_reaches_an_operation_of_its_service(self):
         # A rule that nothing in its service answers is stale. A browser
         # preflight rule (OPTIONS) stands for the operations of its path, and
-        # a rewriting rule reaches the paths it rewrites to.
+        # a rewriting rule reaches the paths it rewrites to: an operation it
+        # serves is the rewrite of a path the rule matches.
         def serves(rule, method, path):
             component, rule_method, kind, value, rewrite = rule
             sample = re.sub(r"\{[^}]+\}", "x1", path)
             if rewrite:
-                return sample == rewrite or sample.startswith(rewrite.rstrip("/") + "/")
+                pattern, substitution = rewrite
+                prefix = re.sub(r"\\(.)", r"\1", pattern.removeprefix("^"))
+                if not sample.startswith(substitution):
+                    return False
+                outside = prefix + sample.removeprefix(substitution)
+                return (reaches((component, rule_method, kind, value, None), method, outside)
+                        and re.sub(pattern, substitution, outside, count=1) == sample)
             return reaches((component, None if rule_method == "OPTIONS" else rule_method, kind, value, None),
                            method, sample)
 

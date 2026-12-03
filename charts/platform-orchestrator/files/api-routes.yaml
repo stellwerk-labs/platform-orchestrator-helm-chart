@@ -5,7 +5,8 @@
 #
 # Each route list names exactly the paths its backend serves publicly. Anything
 # else, in particular every /internal/ path, stays reachable only inside the
-# cluster; `admin` is the one rule that maps a public prefix onto /internal/.
+# cluster; `admin` is the one rule per backend that maps /admin/orgs onto
+# /internal/orgs.
 control-plane:
   matches:
     - path:
@@ -118,12 +119,15 @@ iam:
     - path:
         type: RegularExpression
         value: "/(auth/register|auth/logout|auth/login|auth/device|auth/session(/activity)?|platform-settings/sessions|auth/plugin-workload-token|auth/sso/.+|(plugin-workload-bindings(/[^/]+)?)|(platform-principals(/[^/]+(/actions/regenerate)?)?)|(users/.+)|(orgs/[^/]+/members)|(orgs/[^/]+/memberships.*)|(orgs/[^/]+/users/[^/]+/memberships.*)|(orgs/[^/]+/service-users.*)|(orgs/[^/]+/invitations.*)|(orgs/[^/]+/roles.*)|(orgs/[^/]+/permissions)|(orgs/[^/]+/plugins/[^/]+/capabilities)|(orgs/[^/]+/projects/[^/]+/users.*)|(orgs/[^/]+/projects/[^/]+/envs/[^/]+/users.*)|current-user|auth/check-permissions|(devicelogins/.+)|(orgs/[^/]+/scim/group-mappings.*)|(scim/v2/orgs/[^/]+($|/.*)))"
+  # IAM's own admin operations, exactly: they outrank Core's /admin/orgs
+  # prefix, which takes every other admin path. A rewrite after a regular
+  # expression match needs Envoy Gateway's HTTPRouteFilter, so the rule
+  # exists only with Envoy Gateway.
   admin:
     matches:
       - path:
-          type: PathPrefix
-          value: "/admin/orgs"
-    rewrite:
-      path:
-        type: ReplacePrefixMatch
-        replacePrefixMatch: "/internal/orgs"
+          type: RegularExpression
+          value: "^/admin/orgs/[^/]+/(actions/remove-access|actions/sync-scopes|administrators/[^/]+|memberships|sso-configuration)$"
+    regexRewrite:
+      pattern: "^/admin/orgs/"
+      substitution: "/internal/orgs/"
