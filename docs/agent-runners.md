@@ -8,7 +8,8 @@ This guide covers the default path first; the choices come at the end.
 
 ## Before you install or upgrade
 
-- Envoy Gateway and cert-manager run in the cluster, as for every installation.
+- Envoy Gateway and cert-manager run in the cluster (without Envoy Gateway,
+  see [Choices](#choices)).
 - Pods in the release namespace can reach `https://<API hostname>` (the value
   of `global.gatewayApi.backend.hostname`). The Data Plane calls Core there for
   every Deployment. Check it from inside the cluster:
@@ -111,9 +112,9 @@ admission for every organization and does not expire.
 token (`SU-` followed by at least 44 base64url characters, for example
 `printf 'SU-%s' "$(openssl rand -base64 48 | tr '+/' '-_')"`) into
 `deploymentAdmissionToken` of `platform-orchestrator-secrets`, then run
-`helm upgrade`: it restarts both together. Admission fails for the few
-seconds between the two restarts. Restart both yourself if you change the
-Secret outside Helm.
+`helm upgrade`: it restarts both together, and admission fails until both
+have restarted. Restart both yourself if you change the Secret without a
+`helm upgrade`.
 
 **Signing key.** Every agent accepts exactly one verification key. A new key
 needs every agent switched to the new public half at the same time, and
@@ -129,9 +130,11 @@ existing Secret during an install or upgrade.
   such as the Terraform Helm provider or Flux.
 - **Must bring their own Secrets:** `helm template` piped to `kubectl apply`,
   and GitOps tools that render with `helm template`, such as Argo CD. There
-  `lookup` returns nothing, so every render generates new values: a new
-  signing key breaks every agent's trust, and a new admission token stops
-  every Deployment until IAM and the Data Plane restart.
+  `lookup` returns nothing, so every render writes new values into the
+  Secret. Running pods keep the old ones until they restart; from the Data
+  Plane's next restart its new signing key breaks every agent's trust, and
+  from the first restart of IAM or the Data Plane admission fails until both
+  run with the same new token.
 
 To bring your own, create the Secrets once and point the profiles at them.
 Lists replace each other in Helm, so repeat each `secretFiles` entry in full:

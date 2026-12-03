@@ -30,3 +30,10 @@ Keep the Casbin test’s exact image assertion. Update its IAM version and diges
 - Self-signed installations get a chart CA (10 years, key never rotates) so agents and the Data Plane can trust one anchor; the Data Plane adds it with `SSL_CERT_DIR`, keeping the image's bundle.
 - The unmerged local CA branch was left out: the chart CA supersedes its self-signed subject fix, and its local tooling is independent. The macOS trust helper now trusts the chart CA.
 - Route coverage snapshots may name unreleased commits before a release; the release preflight requires the pinned tags.
+
+
+## 2026-12-03: Chart release candidate, review fix round
+
+- The chart CA is named after the chart's issuer (`<issuerRef.name>-ca`): a subchart's profile cannot compute the parent chart's full name, and the Data Plane must mount the CA's own Secret, which exists before any certificate it issues.
+- Admission refusals cover what cannot work and nothing more: Data Plane without Core, Data Plane on the IAM-provisioned token without IAM provisioning, and the chart's API gateway without Envoy Gateway or HTTPS. Core or IAM ahead of the Data Plane stays allowed. A Core identity that differs from IAM's fixed principal while the Data Plane uses IAM's token is not checked: the guard would need the UUID a second time.
+- Path snapshots take one source per component again, now that the Control Plane release work is one integration commit.

@@ -35,3 +35,8 @@ Prepared the final Data Plane `4.4.0` pin from the published index `cdab42c0f86e
 ## 2026-12-02: Chart release candidate for native agents (local, unpublished)
 
 Built the native agent path on `feat/pipelines-rc-chart-20261202` from `v0.12.4`, following the chart RC design: route table in `files/api-routes.yaml` (refactor proven render-identical against `v0.12.4`), hand-over, pipeline and job Runner routes, route values refused, tpl on profile fields, a chart CA for self-signed installations, Data Plane trust of that CA, the runner gateway's Data Plane authority, a generated pipeline signing key, admission on by default with IAM's admission principal, install notes, gateway header hygiene and an OpenAPI route coverage test. Release pins, `Chart.yaml`, release notes and the local kind DNS step are left to the release cut. Every new branch has default, override and refusal tests; each new assertion was proven by a mutation. See DECISIONS.md and LEARNINGS.md.
+
+
+## 2026-12-03: Chart release candidate, review fix round (local, unpublished)
+
+Acted on an independent clean-code review: routes attach to the Gateways under any release name; the Data Plane trusts the chart CA's own Secret (no upgrade race; CA now `<issuerRef.name>-ca`) and keeps the image's certificate directory; the admission guard moved to `templates/validate.yaml` and refuses half-enabled admission, any spelling of the API host and an API gateway without HTTPS; profile pod annotations are one map with named owners; the route coverage test also checks every rule reaches an operation; path snapshots come from the Control Plane integration commit and the newer Data Plane commit, one source each. Docs wording fixed. See DECISIONS.md and LEARNINGS.md.

@@ -581,7 +581,7 @@ to mount additional secrets as environment variables if needed.
 
 ## Secrets
 
-All secrets are **auto-generated** by the chart (or its subcharts) on first install and preserved across upgrades through Helm's `lookup`. No pre-existing secrets are required with `helm install` and `helm upgrade`; renderers without `lookup` regenerate them on every render (see [Native agents and Deployment admission](#native-agents-and-deployment-admission)).
+All secrets are **auto-generated** by the chart (or its subcharts) on first install and preserved across upgrades through Helm's `lookup`. No pre-existing secrets are required with `helm install` and `helm upgrade`; renderers without `lookup` regenerate them on every render (see [Native agents and Deployment admission](#native-agents-and-deployment-admission)). Never delete `platform-orchestrator-secrets`: the next upgrade generates every value in it anew, pods pick the new values up only as they restart, and until all of them have restarted and every agent has the new verification key, NATS connections, Runner tokens issued before, gateway receipts, agent commands and Deployment admission fail.
 
 | Secret Name | Keys | Created By | Used By |
 |-------------|------|------------|---------|

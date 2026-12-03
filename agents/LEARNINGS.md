@@ -27,3 +27,10 @@ Image pin updates can invalidate deliberate test expectations. Search the existi
 - `--set list[0].field=x` replaces the whole list entry; tests that override one Secret reference need a values file with the full entry.
 - A checksum of a `lookup`-kept generated value differs between install (nothing to look up) and the first upgrade; compare against a kept marker to avoid a needless restart.
 - `mergeOverwrite` ignores empty values and `false`; it is not Helm's values merge.
+
+
+## 2026-12-03: Chart release candidate, review fix round
+
+- Mounting a leaf certificate Secret's `ca.crt` races its re-issue on upgrade; mount the issuing CA's own Secret.
+- Compare hosts parsed from URLs (`urlParse`, lower case, default port stripped), not URL strings.
+- Writing YAML lines next to a `toYaml` map hides duplicate keys; build one map and refuse a second owner.
