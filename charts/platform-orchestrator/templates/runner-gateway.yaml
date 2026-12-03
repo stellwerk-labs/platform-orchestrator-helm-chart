@@ -103,15 +103,11 @@ spec:
   hostnames:
     - {{ .Values.global.gatewayApi.backend.hostname | quote }}
   rules:
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /runner-gateway
-      backendRefs:
-        - name: {{ include "platform-orchestrator.fullname" . }}-runner-gateway
-          port: {{ .Values.runnerGateway.service.port }}
-      timeouts:
-        request: 40s
+    {{- include "platform-orchestrator.routeRule" (dict
+          "matches" (list (dict "path" (dict "type" "PathPrefix" "value" "/runner-gateway")))
+          "service" (printf "%s-runner-gateway" (include "platform-orchestrator.fullname" .))
+          "port" .Values.runnerGateway.service.port
+          "timeouts" (dict "request" "40s")) | nindent 4 }}
 {{- if .Values.global.gatewayApi.useEnvoyGateway }}
 ---
 # This route authenticates runner JWTs itself. A route-level policy is more

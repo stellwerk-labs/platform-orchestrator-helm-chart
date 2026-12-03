@@ -60,8 +60,6 @@ spec:
   cors:
     {{- toYaml .cors | nindent 4 }}
   {{- end }}
----
-{{ include "platform-orchestrator.headerHygiene" (dict "root" $ "gateway" (printf "%s-backend-gateway" (include "platform-orchestrator.fullname" $))) }}
 {{- end }}
 {{- end }}
 
@@ -150,10 +148,6 @@ spec:
         {{- end }}
       {{- end }}
   {{- end }}
-{{- if $.Values.global.gatewayApi.useEnvoyGateway }}
----
-{{ include "platform-orchestrator.headerHygiene" (dict "root" $ "gateway" (printf "%s-oidc-gateway" (include "platform-orchestrator.fullname" $))) }}
-{{- end }}
 {{- end }}
 
 {{- with .Values.global.gatewayApi.keycloak }}

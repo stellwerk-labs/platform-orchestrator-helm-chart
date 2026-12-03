@@ -14,9 +14,15 @@ route list would silently drop every route a later release adds.
 {{- end }}
 {{- end }}
 {{- if .Values.global.gatewayApi.enabled }}
+{{- $responseHeaders := list (dict "type" "ResponseHeaderModifier" "responseHeaderModifier" (dict "add" (list
+      (dict "name" "Cache-Control" "value" "no-cache")
+      (dict "name" "Pragma" "value" "no-cache")
+      (dict "name" "Referrer-Policy" "value" "strict-origin-when-cross-origin")
+      (dict "name" "X-Content-Type-Options" "value" "nosniff")))) }}
 {{- range $component, $route := .Files.Get "files/api-routes.yaml" | fromYaml }}
 {{- $backend := index $.Subcharts $component }}
 {{- $fullname := include "backend-module.fullname" $backend }}
+{{- $service := dict "service" $fullname "port" $backend.Values.service.port }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -30,37 +36,9 @@ spec:
   hostnames:
     - {{ $.Values.global.gatewayApi.backend.hostname | quote }}
   rules:
-    - matches:
-        {{- toYaml $route.matches | nindent 8 }}
-      backendRefs:
-        - name: {{ $fullname }}
-          port: {{ $backend.Values.service.port }}
-      {{- with $route.timeouts }}
-      timeouts:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      filters:
-        - type: ResponseHeaderModifier
-          responseHeaderModifier:
-            add:
-              - name: Cache-Control
-                value: "no-cache"
-              - name: Pragma
-                value: "no-cache"
-              - name: Referrer-Policy
-                value: "strict-origin-when-cross-origin"
-              - name: X-Content-Type-Options
-                value: "nosniff"
+    {{- include "platform-orchestrator.routeRule" (merge (dict "matches" $route.matches "timeouts" $route.timeouts "filters" $responseHeaders) $service) | nindent 4 }}
     {{- with $route.admin }}
-    - matches:
-        {{- toYaml .matches | nindent 8 }}
-      backendRefs:
-        - name: {{ $fullname }}
-          port: {{ $backend.Values.service.port }}
-      filters:
-        - type: URLRewrite
-          urlRewrite:
-            {{- toYaml .rewrite | nindent 12 }}
+    {{- include "platform-orchestrator.routeRule" (merge (dict "matches" .matches "filters" (list (dict "type" "URLRewrite" "urlRewrite" .rewrite))) $service) | nindent 4 }}
     {{- end }}
 {{- if $.Values.global.gatewayApi.oidc }}
 {{- with $route.oidc }}
@@ -77,23 +55,7 @@ spec:
   hostnames:
     - {{ $.Values.global.gatewayApi.oidc.hostname | quote }}
   rules:
-    - matches:
-        {{- toYaml .matches | nindent 8 }}
-      backendRefs:
-        - name: {{ $fullname }}
-          port: {{ $backend.Values.service.port }}
-      filters:
-        - type: ResponseHeaderModifier
-          responseHeaderModifier:
-            add:
-              - name: Cache-Control
-                value: "no-cache"
-              - name: Pragma
-                value: "no-cache"
-              - name: Referrer-Policy
-                value: "strict-origin-when-cross-origin"
-              - name: X-Content-Type-Options
-                value: "nosniff"
+    {{- include "platform-orchestrator.routeRule" (merge (dict "matches" .matches "filters" $responseHeaders) $service) | nindent 4 }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -109,25 +109,29 @@ generated
 {{- end -}}
 
 {{/*
-Header hygiene for a Gateway that fronts the Core backends: the request header
-Po-Org-Id is removed before routing.
-Usage: include "platform-orchestrator.headerHygiene" (dict "root" $ "gateway" <Gateway name>)
+One rule of an HTTPRoute to a Core backend or the runner gateway. Every rule
+applies header hygiene: after its own filters it removes the request header
+Po-Org-Id, which no product component sends, on every listener it serves.
+Usage: include "platform-orchestrator.routeRule" (dict "matches" <list> "service" <name> "port" <port>
+       ["filters" <list>] ["timeouts" <dict>])
 */}}
-{{- define "platform-orchestrator.headerHygiene" -}}
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: ClientTrafficPolicy
-metadata:
-  name: {{ .gateway }}
-  labels:
-    {{- include "platform-orchestrator.labels" .root | nindent 4 }}
-spec:
-  targetRefs:
-    - group: gateway.networking.k8s.io
-      kind: Gateway
-      name: {{ .gateway }}
-  headers:
-    earlyRequestHeaders:
-      remove:
-        - Po-Org-Id
+{{- define "platform-orchestrator.routeRule" -}}
+- matches:
+    {{- toYaml .matches | nindent 4 }}
+  backendRefs:
+    - name: {{ .service }}
+      port: {{ .port }}
+  {{- with .timeouts }}
+  timeouts:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  filters:
+    {{- with .filters }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        remove:
+          - Po-Org-Id
 {{- end -}}
 
