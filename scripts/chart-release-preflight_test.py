@@ -60,20 +60,32 @@ class RouteCoverageSnapshotTests(unittest.TestCase):
     PINS = {"control-plane": ("platform-orchestrator-cp", "v4.2.0"), "iam": ("platform-orchestrator-iam", "v2.9.0")}
 
     def test_snapshots_from_the_pinned_tags_pass(self):
-        sources = {"control-plane": [("platform-orchestrator-cp", "v4.2.0")],
-                   "iam": [("platform-orchestrator-iam", "v2.9.0")]}
+        sources = {"control-plane": ("platform-orchestrator-cp", "v4.2.0"),
+                   "iam": ("platform-orchestrator-iam", "v2.9.0")}
         self.assertEqual(SYNC.unpinned(self.PINS, sources), [])
         PREFLIGHT.validate_api_path_snapshots([])
 
     def test_unreleased_other_or_missing_sources_refuse_publication(self):
-        for source in ([("platform-orchestrator-cp", None)], [("platform-orchestrator-cp", "v4.1.2")],
-                       [("platform-orchestrator-dp", "v4.2.0")], [],
-                       [("platform-orchestrator-cp", "v4.2.0"), ("platform-orchestrator-cp", None)]):
-            sources = {"control-plane": source, "iam": [("platform-orchestrator-iam", "v2.9.0")]}
+        for source in (("platform-orchestrator-cp", None), ("platform-orchestrator-cp", "v4.1.2"),
+                       ("platform-orchestrator-dp", "v4.2.0"), None):
+            sources = {"control-plane": source, "iam": ("platform-orchestrator-iam", "v2.9.0")}
             with self.subTest(source=source):
                 self.assertEqual(SYNC.unpinned(self.PINS, sources), ["control-plane"])
                 with self.assertRaises(ValueError):
                     PREFLIGHT.validate_api_path_snapshots(SYNC.unpinned(self.PINS, sources))
+
+    def test_a_snapshot_names_exactly_one_source(self):
+        header = "# source: platform-orchestrator-cp tag=v4.2.0 commit=" + "0" * 40 + "\n"
+        snapshots = SYNC.SNAPSHOTS
+        with tempfile.TemporaryDirectory() as directory:
+            SYNC.SNAPSHOTS = Path(directory)
+            try:
+                for text, expected in ((header, ("platform-orchestrator-cp", "v4.2.0")), (header * 2, None), ("", None)):
+                    (Path(directory) / "control-plane.txt").write_text(text + "GET /orgs\n", encoding="utf-8")
+                    with self.subTest(sources=text.count("# source:")):
+                        self.assertEqual(SYNC.snapshot_source("control-plane"), expected)
+            finally:
+                SYNC.SNAPSHOTS = snapshots
 
     def test_publication_preflight_checks_the_snapshots(self):
         source = (ROOT / "scripts/chart-release-preflight.py").read_text()

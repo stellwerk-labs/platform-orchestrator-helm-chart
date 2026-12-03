@@ -12,9 +12,8 @@ At a release, after pinning the images, refresh all three from the pinned tags:
     --source data-plane=../platform-orchestrator-dp --source iam=../platform-orchestrator-iam
 
 A source is a local clone; it defaults to the tag pinned in values.yaml, and
-PATH@REF names another ref. Several sources of one component are merged, for a
-release that still has to merge branches. Only `git show` and `git ls-tree` are
-used: nothing is fetched.
+PATH@REF names another ref. Only `git show` and `git ls-tree` are used: nothing
+is fetched.
 """
 import argparse
 import itertools
@@ -39,16 +38,15 @@ def pinned_images():
             for component in COMPONENTS}
 
 
-def snapshot_sources(component):
-    """The (repository name, tag or None) of each source a snapshot names."""
-    text = (SNAPSHOTS / f"{component}.txt").read_text(encoding="utf-8")
-    return [(match["name"], match["tag"]) for match in SOURCE.finditer(text)]
+def snapshot_source(component):
+    """The (repository name, tag or None) of the one source a snapshot names, or None."""
+    sources = list(SOURCE.finditer((SNAPSHOTS / f"{component}.txt").read_text(encoding="utf-8")))
+    return (sources[0]["name"], sources[0]["tag"]) if len(sources) == 1 else None
 
 
 def unpinned(pins, sources):
-    """The components whose snapshot sources are not all exactly the pinned image's tag."""
-    return [component for component, pin in pins.items()
-            if not sources.get(component) or any(source != pin for source in sources[component])]
+    """The components whose snapshot source is not exactly the pinned image's tag."""
+    return [component for component, pin in pins.items() if sources.get(component) != pin]
 
 
 def git(repository, *arguments):
@@ -112,26 +110,22 @@ def snapshot(source, default_ref):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", action="append", required=True, metavar="COMPONENT=PATH[@REF]",
-                        help="a local clone of a component's service; repeat per component")
+                        help="a local clone of a component's service; once per component")
     arguments = parser.parse_args()
     images = pinned_images()
     sources = {}
     for entry in arguments.source:
         component, _, source = entry.partition("=")
-        if component not in COMPONENTS or not source:
-            parser.error(f"--source must be COMPONENT=PATH[@REF] with COMPONENT one of {', '.join(COMPONENTS)}")
-        sources.setdefault(component, []).append(source)
-    for component, entries in sources.items():
-        headers, found = [], set()
-        for source in entries:
-            header, operations_of_source = snapshot(source, images[component][1])
-            headers.append(header)
-            found |= operations_of_source
+        if component not in COMPONENTS or not source or component in sources:
+            parser.error(f"--source must be COMPONENT=PATH[@REF], once per COMPONENT of {', '.join(COMPONENTS)}")
+        sources[component] = source
+    for component, source in sources.items():
+        header, found = snapshot(source, images[component][1])
         lines = [f"# Operations in the OpenAPI specs of the {component} service, written by",
                  "# scripts/sync-api-paths.py. Refresh them whenever its image pin changes.",
-                 *headers, *sorted(found, key=lambda line: (line.split(" ", 1)[1], line))]
+                 header, *sorted(found, key=lambda line: (line.split(" ", 1)[1], line))]
         (SNAPSHOTS / f"{component}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print(f"{component}: {len(found)} operations from {len(entries)} source(s)")
+        print(f"{component}: {len(found)} operations")
 
 
 if __name__ == "__main__":

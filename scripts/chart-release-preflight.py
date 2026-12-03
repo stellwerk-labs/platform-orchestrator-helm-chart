@@ -124,7 +124,7 @@ def main():
     sync = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sync)
     pins = sync.pinned_images()
-    validate_api_path_snapshots(sync.unpinned(pins, {component: sync.snapshot_sources(component) for component in pins}))
+    validate_api_path_snapshots(sync.unpinned(pins, {component: sync.snapshot_source(component) for component in pins}))
     if args.check_unpublished:
         if os.environ.get("GITHUB_REPOSITORY") != REPOSITORY:
             raise ValueError("publication preflight is restricted to the original chart repository")

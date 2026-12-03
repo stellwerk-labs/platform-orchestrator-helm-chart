@@ -15,11 +15,11 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "charts/platform-orchestrator"
-SNAPSHOTS = ROOT / "test/api-paths"
-COMPONENTS = ("control-plane", "data-plane", "iam")
 _SPEC = importlib.util.spec_from_file_location("sync_api_paths", ROOT / "scripts/sync-api-paths.py")
 SYNC = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(SYNC)
+SNAPSHOTS = SYNC.SNAPSHOTS
+COMPONENTS = SYNC.COMPONENTS
 
 
 def as_json(*command, data=None):
@@ -120,15 +120,15 @@ class RouteCoverageTests(unittest.TestCase):
         # one. Before a release it may name an unreleased commit instead; the
         # release preflight refuses that.
         for component, (repository, pin) in SYNC.pinned_images().items():
-            sources = SYNC.snapshot_sources(component)
+            source = SYNC.snapshot_source(component)
             with self.subTest(component=component):
-                self.assertTrue(sources and self.snapshots[component], f"{component}: empty snapshot")
-                for name, tag in sources:
-                    self.assertEqual(name, repository)
-                    if tag:
-                        self.assertEqual(tag, pin, f"{component}: refresh it with scripts/sync-api-paths.py")
-                    else:
-                        print(f"{component}: snapshot of an unreleased commit", file=sys.stderr)
+                self.assertTrue(source and self.snapshots[component], f"{component}: needs one source and operations")
+                name, tag = source
+                self.assertEqual(name, repository)
+                if tag:
+                    self.assertEqual(tag, pin, f"{component}: refresh it with scripts/sync-api-paths.py")
+                else:
+                    print(f"{component}: snapshot of an unreleased commit", file=sys.stderr)
 
 if __name__ == "__main__":
     unittest.main()
