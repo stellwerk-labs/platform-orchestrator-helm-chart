@@ -62,7 +62,11 @@ This guide covers the default path first; the choices come at the end.
 
 With TLS on, the API, the Console, OIDC discovery and Keycloak are served over
 HTTPS only: a request to `http://` gets a 308 redirect to `https://`. Configure
-octl, Terraform and every other client with `https://`.
+octl, Terraform and every other client with `https://`. The redirect needs an
+Envoy Gateway that accepts status 308. Chart 0.13.0 is tested with Envoy
+Gateway v1.9.3; on v1.6.1 the redirect route is Not Accepted and plain HTTP
+answers 404, while HTTPS is unaffected. Upgrade Envoy Gateway before or with
+the chart.
 
 ## Connect an agent
 

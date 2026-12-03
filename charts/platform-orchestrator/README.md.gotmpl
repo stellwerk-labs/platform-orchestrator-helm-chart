@@ -50,7 +50,8 @@ redirect to the same URL on https (route `<Gateway>-redirect`). Clients
 configured with `http://` get that redirect; configure them with `https://`.
 The `http` listener stays for routes with an exact path, such as cert-manager's
 HTTP-01 solver routes, which win over the redirect. With `https: false`, routes
-attach as before and nothing redirects.
+attach as before and nothing redirects. The redirect needs an Envoy Gateway that
+accepts status 308 (see the prerequisites).
 
 ## Native plugin configuration
 
@@ -206,7 +207,11 @@ there, as the guide shows.
 - Kubernetes 1.27+
 - Helm 3.14 or later
 - [cert-manager](https://cert-manager.io/) (for TLS certificates)
-- [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) and a gateway controller (e.g., Envoy Gateway)
+- [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) and a gateway controller (e.g., Envoy Gateway).
+  Chart 0.13.0 is tested with Envoy Gateway v1.9.3. The HTTP to HTTPS redirect
+  needs an Envoy Gateway that accepts status 308: v1.9.3 does, v1.6.1 does not
+  (there the redirect route is Not Accepted and plain HTTP answers 404; HTTPS
+  is unaffected). Versions in between are untested.
 - [CloudNativePG Operator](https://cloudnative-pg.io/) (if using the in-cluster PostgreSQL)
 - OpenBao (external dependency, Vault-compatible)
 
