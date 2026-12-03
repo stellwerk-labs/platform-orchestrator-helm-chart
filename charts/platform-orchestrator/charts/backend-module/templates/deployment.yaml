@@ -20,16 +20,27 @@ spec:
       {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- /* One map of pod annotations; every key has one owner, named when two claim it. */}}
+      {{- $annotations := dict "checksum/config" (include (print $.Template.BasePath "/configmap.yaml") . | sha256sum) }}
+      {{- $owners := dict "checksum/config" "the chart" }}
+      {{- range $key, $value := .Values.podAnnotations }}
+      {{- if hasKey $owners $key }}
+      {{- fail (printf "podAnnotations: %s is already set by %s" $key (get $owners $key)) }}
+      {{- end }}
+      {{- $_ := set $annotations $key $value }}
+      {{- $_ := set $owners $key "podAnnotations" }}
+      {{- end }}
+      {{- range $profileName := include "backend-module.enabledProfiles" . | fromJsonArray }}
+      {{- range $key, $value := (index $.Values.configurationProfiles $profileName).podAnnotations }}
+      {{- if hasKey $owners $key }}
+      {{- fail (printf "configurationProfiles.%s.podAnnotations: %s is already set by %s" $profileName $key (get $owners $key)) }}
+      {{- end }}
+      {{- $_ := set $annotations $key (tpl (toString $value) $) }}
+      {{- $_ := set $owners $key (printf "configurationProfiles.%s" $profileName) }}
+      {{- end }}
+      {{- end }}
       annotations:
-        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
-        {{- with .Values.podAnnotations }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
-        {{- range $profileName := include "backend-module.enabledProfiles" . | fromJsonArray }}
-        {{- range $key, $value := (index $.Values.configurationProfiles $profileName).podAnnotations }}
-        {{ $key }}: {{ tpl (toString $value) $ | quote }}
-        {{- end }}
-        {{- end }}
+        {{- toYaml $annotations | nindent 8 }}
     spec:
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:

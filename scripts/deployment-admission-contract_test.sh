@@ -203,7 +203,7 @@ marker = re.search(r'^  deploymentAdmissionTokenGenerated: "([0-9a-f]{64})"$', s
 assert marker and marker.group(1) == hashlib.sha256(b"SU-" + token.group(1).encode()).hexdigest(), "generated token marker"
 for component in ("data-plane", "iam"):
     deployment = resource(defaults, "Deployment", f"platform-orchestrator-{component}")
-    assert '        checksum/deployment-admission-token: "generated"\n' in deployment, component
+    assert '        checksum/deployment-admission-token: generated\n' in deployment, component
 
 # An operator's own principal wins everywhere, also without Envoy Gateway.
 for filename in (operator, no_envoy):

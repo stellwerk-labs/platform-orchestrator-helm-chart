@@ -60,6 +60,14 @@ refuse 'configurationProfiles.contract.config.CONTRACT_ORIGIN is required' \
   --set-json 'data-plane.configurationProfiles.contract.config.CONTRACT_ORIGIN="{{ .Values.global.gatewayApi.oidc.hostname }}"'
 refuse 'configurationProfiles.contract.config.CONTRACT_RELEASE is required' \
   --set-json 'data-plane.configurationProfiles.contract.config.CONTRACT_RELEASE="{{ .Values.global.gatewayApi.oidc.hostname }}"'
+# Every pod annotation has one owner: two enabled profiles, or a profile and
+# the backend's own podAnnotations, cannot set the same key.
+refuse 'configurationProfiles.contract-twin.podAnnotations: checksum/contract is already set by configurationProfiles.contract' \
+  --set-json 'data-plane.configurationProfiles.contract-twin={"enabled":true,"podAnnotations":{"checksum/contract":"x"}}'
+refuse 'configurationProfiles.contract.podAnnotations: checksum/contract is already set by podAnnotations' \
+  --set-json 'data-plane.podAnnotations={"checksum/contract":"x"}'
+refuse 'podAnnotations: checksum/config is already set by the chart' \
+  --set-json 'data-plane.podAnnotations={"checksum/config":"x"}'
 refuse 'configurationProfiles.contract.secretFiles[contract-ca].secretName is required' \
   --set-json 'data-plane.configurationProfiles.contract.secretFiles[0].secretName="{{ .Values.global.gatewayApi.oidc.hostname }}"'
 
@@ -92,7 +100,7 @@ assert re.search(r"- name: contract-ca\n\s+mountPath: \"/etc/stellwerk/contract/
 assert re.search(r"- name: contract-ca\n\s+secret:\n\s+secretName: api-platform-orchestrator-cert\n\s+items:\n\s+- key: ca.crt", deployment), deployment
 
 annotations = re.search(r"^      annotations:\n((?:        .*\n)+)    spec:", deployment, re.M).group(1)
-assert '        checksum/contract: "d0c43d3885064d9aeb470214a914a43baec40e1d66dbd46375136b6ac15d2e63"\n' in annotations, annotations
+assert '        checksum/contract: d0c43d3885064d9aeb470214a914a43baec40e1d66dbd46375136b6ac15d2e63\n' in annotations, annotations
 
 # `enabled` renders "false": the profile contributes nothing.
 assert "CONTRACT_" not in resource(disabled, "ConfigMap", "platform-orchestrator-data-plane-config")

@@ -101,7 +101,8 @@ config: {}
 # (for example `"https://{{ .Values.global.gatewayApi.backend.hostname }}"`);
 # a templated `enabled` must render to `true` or `false`, and the checks apply
 # to the rendered values. `podAnnotations` of an enabled profile, also rendered
-# with tpl, annotate the pod, for example to restart it when a Secret changes.
+# with tpl, annotate the pod, for example to restart it when a Secret changes;
+# rendering fails when two of them, or `podAnnotations`, set the same key.
 configurationProfiles: {}
 #  example:
 #    enabled: false
