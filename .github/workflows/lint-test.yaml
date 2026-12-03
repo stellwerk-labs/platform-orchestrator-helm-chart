@@ -87,6 +87,9 @@ jobs:
       - name: Test the native agent path
         run: bash scripts/agent-path-contract_test.sh
 
+      - name: Test the gateway hostnames inside the local kind cluster
+        run: bash scripts/kind-gateway-dns_test.sh
+
       - name: Test offline plugin entitlement configuration
         run: bash scripts/plugin-entitlements-contract_test.sh
 

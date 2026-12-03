@@ -147,12 +147,23 @@ releases:
       {{- end }}
     values:
       - {{ .StateValues.platformOrchestratorValues | toYaml | nindent 8 }}
-    {{- if .StateValues.initialOrgId }}
+    {{- $kindGatewayDNS := .StateValues | get "kindGatewayDNS" false }}
+    {{- if or $kindGatewayDNS .StateValues.initialOrgId }}
     hooks:
+      {{- if $kindGatewayDNS }}
+      # Pods reach the gateway hostnames inside the kind cluster (Deployment admission needs the API's).
+      - events: ["postsync"]
+        command: "bash"
+        args:
+          - "scripts/kind-gateway-dns.sh"
+          - "platform-orchestrator"
+      {{- end }}
+      {{- if .StateValues.initialOrgId }}
       - events: ["postsync"]
         command: "bash"
         args:
           - "scripts/create-initial-org.sh"
           - {{ .StateValues.initialOrgId | quote }}
           - {{ .StateValues.platformOrchestratorValues.global.gatewayApi.backend.hostname | quote }}
+      {{- end }}
     {{- end }}
