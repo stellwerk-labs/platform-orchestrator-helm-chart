@@ -62,6 +62,15 @@ issuer keys and signed documents, never the signing key. Expiry and revocation
 stop new work while preserving previously activated read and recovery access
 under the existing permissions.
 
+With the plugin host on (`nativePluginGateway`), Control Plane 4.2.0-rc.3 and
+later trust only the plugin CA for plugin backends: `plugin-ca.pem` in the
+Secret of the profile's `native-plugin-ca` entry, mounted at `PLUGIN_CA_FILE`.
+A plugin backend whose certificate another CA issued, a public one included,
+is refused. An empty `plugin-ca.pem` stops the Control Plane at startup. To run
+without a plugin CA, set `PLUGIN_CA_FILE: ""` in the profile's `config` and
+leave the `native-plugin-ca` entry out of its `secretFiles`; Core then verifies
+plugin backends against the platform's trust roots.
+
 IAM authorises the Plugin Manager API. Name its operators as comma-separated
 user IDs in `iam.config.PLUGIN_MANAGER_WRITERS` (manage plugins, includes read)
 and `iam.config.PLUGIN_MANAGER_READERS` (read only). Both are empty by default,

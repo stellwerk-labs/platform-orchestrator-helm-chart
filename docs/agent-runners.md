@@ -38,8 +38,9 @@ This guide covers the default path first; the choices come at the end.
 2. Remove copied image tags, and a copied `deploymentAdmission.enabled: false`
    unless you mean to run without admission.
 3. On an existing installation, turn on installation maintenance
-   (Administration, Configuration) and wait for running Deployments to finish.
-   IAM, Core and the Data Plane restart and migrate their databases.
+   (Administration > Maintenance, **Enable maintenance mode**) and wait for
+   running Deployments to finish. IAM, Core and the Data Plane restart and
+   migrate their databases.
 4. Install or upgrade:
 
    ```bash
@@ -52,9 +53,12 @@ This guide covers the default path first; the choices come at the end.
 5. With the default `selfSigned` issuer, trust the chart's CA once in
    browsers and command-line tools (step 1 of the next section). The upgrade
    re-issues the gateway certificates from that CA.
-6. Check that all pods are ready, that a plan-only Deployment on an existing
-   Runner succeeds and that the Console's pipeline pages load. Then turn
-   maintenance off.
+6. Check that all pods are ready, then turn maintenance off (Administration >
+   Maintenance, **Disable maintenance mode**): during maintenance the Data
+   Plane refuses every Deployment, plan-only ones included. Then check that a
+   plan-only Deployment on an existing Runner succeeds and that the Console's
+   pipeline pages load. A plan does not ask Core for admission; the first
+   Deployment that applies does.
 
 ## Connect an agent
 
@@ -205,5 +209,6 @@ agents.
 
 **Retiring job Runners.** Name the operators in
 `iam.config.PLATFORM_SETTINGS_WRITERS` (existing IAM users only), hand every
-Environment over to an agent, then retire job Runners in the Console.
+Environment over to an agent, then retire job Runners in the Console
+(Administration > Job Runners).
 Do not hand over Environments while components run mixed versions.
