@@ -88,6 +88,9 @@ grep -q 'rewrite name exact api.example.test envoy-platform-orchestrator-api-3c4
 
 # helmfile runs it after the chart only in the local environment.
 grep -qx 'kindGatewayDNS: true' envs/local/state-values.yaml
-! grep -q 'kindGatewayDNS' envs/default/state-values.yaml envs/production/state-values.yaml
+if grep -q 'kindGatewayDNS' envs/default/state-values.yaml envs/production/state-values.yaml; then
+  echo "kindGatewayDNS is set outside envs/local" >&2
+  exit 1
+fi
 grep -q '{{- $kindGatewayDNS := .StateValues | get "kindGatewayDNS" false }}' helmfile.yaml.gotmpl
 grep -A5 '{{- if $kindGatewayDNS }}' helmfile.yaml.gotmpl | grep -q '"scripts/kind-gateway-dns.sh"'

@@ -56,22 +56,24 @@ corefile() {
 }
 
 apply() {
-  local namespace=$1 planned patched current attempt
+  local namespace=$1 patched current attempt errors
   planned=$(mktemp)
-  trap 'rm -f "$planned"' RETURN
+  trap 'rm -f "$planned" "$planned.err"' EXIT
   # Envoy Gateway creates the Service shortly after it accepts the Gateway.
   for attempt in $(seq 60); do
-    if jq -n --argjson gateways "$(kubectl get gateway -n "$namespace" -o json)" \
+    if jq -n --argjson gateways "$(kubectl get gateways.gateway.networking.k8s.io -n "$namespace" -o json)" \
         --argjson services "$(kubectl get service -n "$envoy_namespace" -o json)" \
-        '{gateways: $gateways, services: $services}' | plan >"$planned" 2>/dev/null && [ -s "$planned" ]; then
+        '{gateways: $gateways, services: $services}' | plan >"$planned" 2>"$planned.err" && [ -s "$planned" ]; then
       break
     fi
     if [ "$attempt" -eq 60 ]; then
-      echo "no Envoy Service serves the Gateways in $namespace" >&2
+      errors=$(cat "$planned.err")
+      echo "no Envoy Service serves the Gateways in $namespace${errors:+: $errors}" >&2
       return 1
     fi
     sleep 5
   done
+  rm -f "$planned.err"
   current=$(kubectl -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}')
   patched=$(corefile "$planned" <<<"$current")
   if [ "$patched" != "$current" ]; then
