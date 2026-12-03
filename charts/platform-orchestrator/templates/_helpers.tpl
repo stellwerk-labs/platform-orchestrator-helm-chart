@@ -153,6 +153,9 @@ Usage: include "platform-orchestrator.parentRef" (dict "name" <Gateway name> "ga
 With both listeners on, the one route of a Gateway's `http` listener: a 308
 redirect to https that keeps the host, path, query and method. Routes with an
 exact path, such as cert-manager's HTTP-01 solver routes, still win over it.
+On a Gateway whose own policy authenticates (the API's ext-auth), a policy on
+the route replaces it, so every request is redirected before any credential
+check, as on the other Gateways.
 Usage: include "platform-orchestrator.httpsRedirect" (dict "root" $ "name" <Gateway name> "gateway" <global.gatewayApi.<gateway>>)
 */}}
 {{- define "platform-orchestrator.httpsRedirect" -}}
@@ -176,5 +179,21 @@ spec:
           requestRedirect:
             scheme: https
             statusCode: 308
+{{- if and .root.Values.global.gatewayApi.useEnvoyGateway .gateway.extAuth }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ .name }}-redirect
+  labels:
+    {{- include "platform-orchestrator.labels" .root | nindent 4 }}
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: {{ .name }}-redirect
+  authorization:
+    defaultAction: Allow
+{{- end }}
 {{- end }}
 {{- end -}}

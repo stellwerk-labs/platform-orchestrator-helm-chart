@@ -28,6 +28,9 @@ helm template platform-orchestrator "$chart" --set-string "$oidc" $(listeners tr
   >"$work/http-only"
 # shellcheck disable=SC2046
 helm template platform-orchestrator "$chart" --set-string "$oidc" $(listeners false true) >"$work/https-only"
+# shellcheck disable=SC2046
+helm template platform-orchestrator "$chart" --set-string "$oidc" $(listeners true true) \
+  --set global.gatewayApi.useEnvoyGateway=false --set-string "$elsewhere" >"$work/no-envoy"
 
 python3 - "$work" <<'PY'
 import json
@@ -42,7 +45,7 @@ def documents(filename):
     return [json.loads(line) for line in encoded.splitlines() if line.strip() not in ("", "null")]
 
 
-def check(filename, http, https, only=None):
+def check(filename, http, https, only=None, envoy=True):
     items = documents(filename)
     gateways = {item["metadata"]["name"]: item["spec"]["listeners"] for item in items if item["kind"] == "Gateway"}
     routes = [item for item in items if item["kind"] == "HTTPRoute"]
@@ -63,6 +66,17 @@ def check(filename, http, https, only=None):
             assert redirect["metadata"]["name"] == f"{gateway}-redirect", redirect["metadata"]["name"]
             assert redirect["spec"]["hostnames"] == [gateway_listeners[0]["hostname"]], redirect["spec"]
             assert redirect["spec"]["rules"] == REDIRECT, redirect["spec"]["rules"]
+            # The API Gateway's ext-auth must not answer before the redirect: a route policy replaces it.
+            policies = [item["spec"] for item in items if item["kind"] == "SecurityPolicy"
+                        and item["spec"].get("targetRef", {}).get("name") == redirect["metadata"]["name"]]
+            authenticates = any(item["kind"] == "SecurityPolicy" and item["spec"].get("extAuth")
+                                and item["spec"].get("targetRef", {}).get("name") == gateway for item in items)
+            expected = [{"targetRef": {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute",
+                                       "name": redirect["metadata"]["name"]},
+                         "authorization": {"defaultAction": "Allow"}}] if authenticates else []
+            assert policies == expected, (filename, gateway, policies)
+            if gateway.endswith("-backend-gateway"):
+                assert authenticates == envoy, f"{filename}: the API Gateway's ext-auth policy is {authenticates}"
         else:
             assert not on_http, (filename, gateway, [r["metadata"]["name"] for r in on_http])
 
@@ -74,5 +88,7 @@ check(f"{work}/both", http=True, https=True)
 check(f"{work}/other", http=True, https=True, only=("-backend-gateway", "-oidc-gateway"))
 check(f"{work}/http-only", http=True, https=False)
 check(f"{work}/https-only", http=False, https=True)
-print("HTTPS-only gateways: routes on https, one 308 redirect on http, other release name, http only, https only: PASS")
+check(f"{work}/no-envoy", http=True, https=True, envoy=False)
+print("HTTPS-only gateways: routes on https, one 308 redirect on http before ext-auth, other release name, http only, "
+      "https only, without Envoy Gateway: PASS")
 PY
