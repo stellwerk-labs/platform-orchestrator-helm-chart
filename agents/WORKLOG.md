@@ -50,3 +50,10 @@ Acted on an independent clean-code review: routes attach to the Gateways under a
 - `d0f6864` corrects the docs: Console Administration tabs (Maintenance, Job Runners), maintenance off before the plan-only check (the Data Plane refuses Deployments during maintenance; a plan asks Core for no admission), and the plugin CA rule of Control Plane 4.2.0-rc.3.
 - The cluster rehearsal (`release cluster-rehearse` in stellwerk-release, `examples/cluster-rehearsal-20261203.toml`) installs this chart on kind and checks the 11 points of the chart report; logs under `release-state/logs/cluster-rehearsal-20261203/`.
 - Checks: the 25 contract steps of `lint-test.yaml` and `ct lint --all` green at every commit, with `LC_ALL=C PYTHONDONTWRITEBYTECODE=1`.
+
+
+## 2026-12-03: IAM admin routes, HTTPS-only gateways (local, unpublished)
+
+- `464a1ab` routes IAM's admin operations to IAM: its rule matches exactly the five operations below `/admin/orgs/<org>/` from IAM's OpenAPI snapshot and rewrites through an Envoy Gateway HTTPRouteFilter; Core keeps the `/admin/orgs` prefix. A probe on kind showed the expression outranking the prefix on Envoy Gateway v1.6.1 and v1.9.3, with no RouteRulesOverlap condition. 11 mutations.
+- `669bd73` serves the gateways over HTTPS only when TLS is on: routes attach to `https`, each Gateway's `http` listener carries one 308 redirect. New `gateway-https-redirect-contract_test.sh`, 10 mutations. Docs: README, guide, release notes.
+- Checks: 26 contract steps and `ct lint --all` green. The cluster rehearsal on the final candidate set checks both live.

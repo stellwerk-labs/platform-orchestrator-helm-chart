@@ -41,3 +41,10 @@ Image pin updates can invalidate deliberate test expectations. Search the existi
 - `helmfile sync` with `installed: false` uninstalls that release; to leave a release alone, do not select it.
 - CoreDNS `rewrite name exact A B` needs `answer auto` (or an answer rule) for resolvers that compare the answer name with the question, Go's among them.
 - The chart's NATS dependency is not committed (`*.tgz` is ignored): an install from a clean tree needs `helm dependency build` first, as `ct lint` does in CI.
+
+
+## 2026-12-03: IAM admin routes, HTTPS-only gateways
+
+- Gateway API allows `ReplacePrefixMatch` only with a PathPrefix match; with a regular-expression match, Envoy Gateway's HTTPRouteFilter rewrites.
+- Envoy Gateway ranks a RegularExpression rule above a PathPrefix rule in another route on the same hostname (v1.6.1 and v1.9.3).
+- `make docs` under `LC_ALL=C` reorders the values table; generate the README with the normal locale.
