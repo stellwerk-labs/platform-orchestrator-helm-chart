@@ -28,7 +28,8 @@ def as_json(*command, data=None):
 
 
 def route_rules():
-    """(component, method or None, path match type, value) of every rule that reaches a Core backend."""
+    """(component, method or None, path match type, value, rewritten prefix or None) of every rule
+    that reaches a Core backend."""
     raw = subprocess.check_output(["helm", "template", "platform-orchestrator", str(CHART),
                                    "--set-string", "global.gatewayApi.oidc.hostname=oidc.example.test"], timeout=60)
     found = []
@@ -36,16 +37,18 @@ def route_rules():
         if route["kind"] != "HTTPRoute":
             continue
         for rule in route["spec"]["rules"]:
+            rewrite = next((item["urlRewrite"]["path"]["replacePrefixMatch"] for item in rule.get("filters", [])
+                            if item["type"] == "URLRewrite"), None)
             for backend in rule["backendRefs"]:
                 component = backend["name"].removeprefix("platform-orchestrator-")
                 if component in COMPONENTS:
-                    found += [(component, match.get("method"), match["path"]["type"], match["path"]["value"])
+                    found += [(component, match.get("method"), match["path"]["type"], match["path"]["value"], rewrite)
                               for match in rule["matches"]]
     return found
 
 
 def reaches(rule, method, path):
-    _, rule_method, kind, value = rule
+    _, rule_method, kind, value, _ = rule
     if rule_method not in (None, method):
         return False
     if kind == "Exact":
@@ -95,6 +98,22 @@ class RouteCoverageTests(unittest.TestCase):
                  for method, path in self.operations(component, internal_only=False)
                  if self.owners(method, path) != {component}]
         self.assertEqual(wrong, [], "public operations without exactly their own service as route owner")
+
+    def test_every_route_rule_reaches_an_operation_of_its_service(self):
+        # A rule that nothing in its service answers is stale. A browser
+        # preflight rule (OPTIONS) stands for the operations of its path, and
+        # a rewriting rule reaches the paths it rewrites to.
+        def serves(rule, method, path):
+            component, rule_method, kind, value, rewrite = rule
+            sample = re.sub(r"\{[^}]+\}", "x1", path)
+            if rewrite:
+                return sample == rewrite or sample.startswith(rewrite.rstrip("/") + "/")
+            return reaches((component, None if rule_method == "OPTIONS" else rule_method, kind, value, None),
+                           method, sample)
+
+        stale = [rule for rule in self.rules
+                 if not any(serves(rule, method, path) for method, path in self.snapshots[rule[0]])]
+        self.assertEqual(stale, [], "route rules that reach no operation of their service")
 
     def test_internal_operations_never_reach_their_service(self):
         exposed = []
