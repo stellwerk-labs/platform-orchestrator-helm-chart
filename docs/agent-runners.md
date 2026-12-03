@@ -182,11 +182,14 @@ its token Secret in the Data Plane profile, and disable
 `iam.configurationProfiles.deploymentAdmission`.
 
 **Another gateway for admission.** Without Envoy Gateway
-(`global.gatewayApi.useEnvoyGateway: false`) the API gateway cannot turn the
-token into an identity, and rendering fails until
+(`global.gatewayApi.useEnvoyGateway: false`) or without an HTTPS listener
+(`global.gatewayApi.backend.https: false`) the API gateway cannot carry the
+token, and rendering fails until
 `data-plane.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL`
-points at a gateway that authenticates it against IAM. The same setting helps
-when pods cannot reach the public API hostname.
+points at a gateway that authenticates it against IAM over HTTPS. The same
+setting helps when pods cannot reach the public API hostname. Rendering also
+fails when the Data Plane profile is on but Core's is off, or when the Data
+Plane presents the token IAM provisions while IAM's profile is off.
 
 **Your own CA.** With the `ca` issuer the chart signs with your CA, and the
 Data Plane trusts it. With ACME or your own issuer the Data Plane uses the

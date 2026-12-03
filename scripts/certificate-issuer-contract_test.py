@@ -141,7 +141,10 @@ class DataPlaneTrustTests(unittest.TestCase):
                              {"enabled": False}):
             with self.subTest(certificates=certificates):
                 self.assertEqual(core_trust(render(certificates)), (None, None))
-        no_tls = {"global": {"gatewayApi": {"backend": {"https": False}}}}
+        # Without TLS on the API gateway, admission needs another gateway.
+        no_tls = {"global": {"gatewayApi": {"backend": {"https": False}}},
+                  "data-plane": {"configurationProfiles": {"deploymentAdmission": {"config": {
+                      "DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL": "https://auth.example.internal"}}}}}
         self.assertEqual(core_trust(render(values=no_tls)), (None, None))
 
     def test_an_operator_can_turn_the_trust_off_or_on(self):

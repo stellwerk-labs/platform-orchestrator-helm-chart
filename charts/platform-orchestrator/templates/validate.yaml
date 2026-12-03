@@ -1,14 +1,36 @@
 {{- /*
 Settings that render but cannot work fail here, before anything is applied.
 
-Without Envoy Gateway the API gateway has no ext-auth that turns the Data
-Plane's admission token into an identity, so admission through the API
-hostname cannot work.
+Deployment admission works only as a whole: Core must name the principal
+whose token the Data Plane presents, and the token IAM provisions is valid
+only while IAM provisions it. The chart's API gateway can carry the token
+only over HTTPS and only with Envoy Gateway, whose ext-auth turns it into
+an identity.
 */}}
+{{- $profiles := dict }}
+{{- range $component := list "control-plane" "data-plane" "iam" }}
+{{- $enabled := include "backend-module.enabledProfiles" (index $.Subcharts $component) | fromJsonArray }}
+{{- $_ := set $profiles $component (has "deploymentAdmission" $enabled) }}
+{{- end }}
+{{- if get $profiles "data-plane" }}
 {{- $dataPlane := index .Subcharts "data-plane" }}
-{{- if and .Values.global.gatewayApi.enabled (not .Values.global.gatewayApi.useEnvoyGateway) (has "deploymentAdmission" (include "backend-module.enabledProfiles" $dataPlane | fromJsonArray)) }}
+{{- $iam := index .Subcharts "iam" }}
+{{- if not (get $profiles "control-plane") }}
+{{- fail "data-plane.configurationProfiles.deploymentAdmission is enabled without control-plane.configurationProfiles.deploymentAdmission: Core would refuse every admission and every Deployment would fail; enable both or neither" }}
+{{- end }}
+{{- $token := index $dataPlane.Values.configurationProfiles.deploymentAdmission.secretFiles 0 }}
+{{- $provisioned := index $iam.Values.configurationProfiles.deploymentAdmission.secretFiles 0 }}
+{{- if and (not (get $profiles "iam")) (eq (tpl $token.secretName $dataPlane) (tpl $provisioned.secretName $iam)) (eq $token.key $provisioned.key) }}
+{{- fail "data-plane.configurationProfiles.deploymentAdmission presents the token that iam.configurationProfiles.deploymentAdmission provisions, but that profile is disabled: enable it, or point the Data Plane at the token Secret of your own principal" }}
+{{- end }}
 {{- $origin := tpl $dataPlane.Values.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL $dataPlane }}
-{{- if eq (trimSuffix "/" $origin) (printf "https://%s" .Values.global.gatewayApi.backend.hostname) }}
+{{- $gateway := .Values.global.gatewayApi }}
+{{- if and $gateway.enabled (eq (lower (trimSuffix ":443" (urlParse $origin).host)) (lower $gateway.backend.hostname)) }}
+{{- if not $gateway.useEnvoyGateway }}
 {{- fail (printf "data-plane.configurationProfiles.deploymentAdmission sends its token to %s, which authenticates it only with Envoy Gateway (global.gatewayApi.useEnvoyGateway: false); point DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL at a gateway that authenticates it, or disable the deploymentAdmission profiles of control-plane, data-plane and iam" $origin) }}
+{{- end }}
+{{- if not $gateway.backend.https }}
+{{- fail (printf "data-plane.configurationProfiles.deploymentAdmission sends its token to %s, but the API gateway has no HTTPS listener (global.gatewayApi.backend.https: false); point DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL at a gateway that authenticates it over HTTPS, or disable the deploymentAdmission profiles of control-plane, data-plane and iam" $origin) }}
+{{- end }}
 {{- end }}
 {{- end }}

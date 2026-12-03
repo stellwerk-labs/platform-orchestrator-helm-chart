@@ -91,6 +91,20 @@ refuse() {
 
 refuse 'data-plane.configurationProfiles.deploymentAdmission sends its token to https://api.example.com, which authenticates it only with Envoy Gateway (global.gatewayApi.useEnvoyGateway: false)' \
   --set-string global.gatewayApi.backend.hostname=api.example.com --set global.gatewayApi.useEnvoyGateway=false
+# The API hostname in another spelling or with the default port is the same gateway.
+for origin in https://API.Example.com https://api.example.com:443/; do
+  refuse "data-plane.configurationProfiles.deploymentAdmission sends its token to $origin, which authenticates it only with Envoy Gateway" \
+    --set-string global.gatewayApi.backend.hostname=api.example.com --set global.gatewayApi.useEnvoyGateway=false \
+    --set-string "data-plane.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL=$origin"
+done
+refuse 'data-plane.configurationProfiles.deploymentAdmission sends its token to https://api.platform-orchestrator.local, but the API gateway has no HTTPS listener (global.gatewayApi.backend.https: false)' \
+  --set global.gatewayApi.backend.https=false
+# Admission works only as a whole. Core and IAM may run ahead of the Data Plane.
+helm template platform-orchestrator "$chart" --set data-plane.configurationProfiles.deploymentAdmission.enabled=false >/dev/null
+refuse 'data-plane.configurationProfiles.deploymentAdmission is enabled without control-plane.configurationProfiles.deploymentAdmission' \
+  --set control-plane.configurationProfiles.deploymentAdmission.enabled=false
+refuse 'data-plane.configurationProfiles.deploymentAdmission presents the token that iam.configurationProfiles.deploymentAdmission provisions, but that profile is disabled' \
+  --set iam.configurationProfiles.deploymentAdmission.enabled=false
 refuse 'configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_IDENTITY is required' \
   --set-string control-plane.configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_IDENTITY=
 refuse 'configurationProfiles.deploymentAdmission.config.DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL must be an HTTPS origin' \

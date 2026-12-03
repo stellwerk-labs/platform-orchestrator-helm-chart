@@ -238,9 +238,10 @@ data-plane:
     # default it calls the API hostname, which the Data Plane must resolve
     # and reach over HTTPS from inside the cluster, with the token the chart
     # generates (`deploymentAdmissionToken`). The gateway turns the token
-    # into an identity only with Envoy Gateway; without it, point the origin
-    # at an authenticating gateway. Disable all three admission profiles to
-    # turn admission off, which also turns off native agents.
+    # into an identity only over HTTPS and with Envoy Gateway; without them,
+    # point the origin at an authenticating gateway. It needs the Control
+    # Plane profile. Disable all three admission profiles to turn admission
+    # off, which also turns off native agents.
     deploymentAdmission:
       enabled: true
       config:
