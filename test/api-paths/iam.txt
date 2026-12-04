@@ -1,6 +1,6 @@
 # Operations in the OpenAPI specs of the iam service, written by
 # scripts/sync-api-paths.py. Refresh them whenever its image pin changes.
-# source: platform-orchestrator-iam commit=f51e7604132de5b2471dd3825d57b23fc7fd81ba
+# source: platform-orchestrator-iam tag=v2.9.0-rc.2 commit=0ee9f05839c467656e8f56b2e88dc43118b35537
 POST /auth/check-permissions
 POST /auth/device
 POST /auth/login

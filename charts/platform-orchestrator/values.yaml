@@ -29,7 +29,7 @@ control-plane:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-cp`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-cp
     # -- Image tag
-    tag: v4.1.2@sha256:6277d5e3ed65c6e02f265d6eb269e72a852d7705700bde354cd2f1c77fed606d
+    tag: v4.2.0-rc.3@sha256:210057f5546057a36ed9948562d2d84fbeb63bdb109d138ba729867de8b9dbc3
 
   # -- Configuration environment variables (injected via ConfigMap)
   config:
@@ -156,7 +156,7 @@ data-plane:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-dp`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-dp
     # -- Image tag
-    tag: v4.4.2@sha256:0edb671b59c73237f94c9bdad1c370563825410305ff71a97ea0ab467c190b32
+    tag: v4.5.0-rc.5@sha256:1f7b95ade2d74d41ed29c4829e36e40c5b1ad036a89478679a0022bf10bfb341
 
   # -- Service configuration
   service:
@@ -166,7 +166,7 @@ data-plane:
   # -- Configuration environment variables (injected via ConfigMap)
   config:
     # -- Runner image used for deployments. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-runner:vX.Y.Z`
-    RUNNER_IMAGE: ghcr.io/stellwerk-labs/platform-orchestrator-runner:v3.3.1@sha256:5e6a09c4a9e51a5d97c8c88be56cbeeac6fc4cfdffa2408062a682bc74954b39
+    RUNNER_IMAGE: ghcr.io/stellwerk-labs/platform-orchestrator-runner:v3.4.0-rc.7@sha256:20d4bf25c0d85326565fa4effa7bb8ad1fb8007b14a6e4d934fc7b3dabbd1d08
     # -- Internal data plane hostname (headless service FQDN)
     # Format: <headless svc name>.<namespace>.svc.cluster.local
     INTERNAL_DATAPLANE_HOSTNAME: platform-orchestrator-data-plane.platform-orchestrator.svc.cluster.local
@@ -327,7 +327,7 @@ runnerGateway:
   replicaCount: 2
   image:
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-runner
-    tag: v3.3.1@sha256:5e6a09c4a9e51a5d97c8c88be56cbeeac6fc4cfdffa2408062a682bc74954b39
+    tag: v3.4.0-rc.7@sha256:20d4bf25c0d85326565fa4effa7bb8ad1fb8007b14a6e4d934fc7b3dabbd1d08
     pullPolicy: IfNotPresent
   service:
     port: 8080
@@ -355,7 +355,7 @@ iam:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-iam`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-iam
     # -- Image tag
-    tag: v2.8.2@sha256:65ad9829b2d49bd96a17e6278e36ee67094ff0da53a8b649b5d67ba473cd6491
+    tag: v2.9.0-rc.2@sha256:a348a3bdc05bcddd612a4503d9ae20100323c1dd1ad1d417478a8831965f0359
 
   # -- Configuration environment variables (injected via ConfigMap)
   config:
@@ -509,7 +509,7 @@ console:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-frontend`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-frontend
     # -- Image tag
-    tag: v1.7.0@sha256:513c66f1a3635300a8853e5ac452c71efb3270f7692fff3537a5132f7b1fe815
+    tag: v1.8.0-rc.4@sha256:3eff495249afb35b83fb4b16f8ebcf5830d02b0dc5708b1fc5fe6b8c6ca842ed
 
   # -- Configuration environment variables (injected via ConfigMap)
   config:
