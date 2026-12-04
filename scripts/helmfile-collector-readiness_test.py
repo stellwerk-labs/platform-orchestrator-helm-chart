@@ -1,13 +1,16 @@
 """Exercise the local Collector gate with real Helmfile and kubectl clients."""
 
+from contextlib import contextmanager, suppress
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import signal
 import subprocess
+import sys
 import tempfile
 from threading import Thread
+import time
 import unittest
 
 
@@ -66,12 +69,13 @@ class CollectorTargetContract(unittest.TestCase):
                 return subprocess.run([binary, *arguments], cwd=temporary, env=settings,
                                       text=True, capture_output=True, timeout=30)
 
-            result = invoke("helmfile", *helmfile, "--kubeconfig", "second config", *sync)
+            result = invoke("helmfile", *helmfile, "--kubeconfig", str(temporary / "second config"), *sync)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("scripts/helmfile-sync.sh", result.stderr)
             self.assertFalse(first.requests or second.requests)
 
             for config_args, expected, other in (
+                (["--kubeconfig", "second config"], second, first),
                 (["--kubeconfig", "first config", "--kubeconfig=second config"], second, first),
                 (["--kubeconfig=second config", "--kubeconfig="], first, second),
             ):
@@ -100,6 +104,64 @@ class CollectorTargetContract(unittest.TestCase):
                 result = invoke(SYNC, *options, settings=settings)
                 self.assertEqual(result.returncode, 2, result.stderr)
             self.assertFalse(first.requests or second.requests)
+
+
+class CollectorProcessContract(unittest.TestCase):
+    def test_deadline_and_signals_stop_the_kubectl_process_group(self):
+        probe = ROOT / "scripts/wait-for-operator-webhook.py"
+        with tempfile.TemporaryDirectory() as directory, fixture_api() as server:
+            temporary = Path(directory)
+            started = temporary / "pids"
+            config = temporary / "config"
+            helper = temporary / "credential.py"
+            helper.write_text("""\
+import json, os, pathlib, subprocess, sys, time
+child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])
+receipt = pathlib.Path(sys.argv[1])
+receipt.with_suffix('.tmp').write_text(json.dumps([os.getpgrp(), os.getpid(), child.pid]))
+receipt.with_suffix('.tmp').replace(receipt)
+time.sleep(120)
+""", encoding="utf-8")
+            write_kubeconfig(config, f"https://127.0.0.1:{server.server_port}", {"exec": {
+                "command": sys.executable, "args": [str(helper), str(started)],
+                "apiVersion": "client.authentication.k8s.io/v1", "interactiveMode": "Never",
+            }})
+            env = dict(os.environ, KUBECONFIG=str(config), STELLWERK_HELMFILE_SYNC="1")
+
+            for signum in (None, signal.SIGTERM, signal.SIGINT):
+                with self.subTest(signal=signum):
+                    with suppress(FileNotFoundError):
+                        started.unlink()
+                    begin = time.monotonic()
+                    with subprocess.Popen([sys.executable, probe, "fixture", "fixture"], env=env,
+                                          text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as runner:
+                        group = None
+                        try:
+                            while not started.exists() and time.monotonic() - begin < 5:
+                                time.sleep(0.025)
+                            group, parent, child = json.loads(started.read_text(encoding="utf-8"))
+                            if signum is not None:
+                                # The credential process may still hold stderr after kubectl exits.
+                                os.kill(group, signal.SIGKILL)
+                                runner.send_signal(signum)
+                            _, stderr = runner.communicate(timeout=18 if signum is None else 3)
+                            if signum is None:
+                                self.assertEqual(runner.returncode, 1, stderr)
+                                self.assertIn("did not complete the Collector admission probe within 15s", stderr)
+                                self.assertLess(time.monotonic() - begin, 18)
+                            else:
+                                self.assertEqual(runner.returncode, 128 + signum, stderr)
+
+                            # A killed orphan can briefly remain as a zombie until it is reaped.
+                            states = subprocess.run(["ps", "-o", "stat=", "-p", f"{parent},{child}"],
+                                                    text=True, capture_output=True, timeout=3).stdout.split()
+                            self.assertTrue(all(state.startswith("Z") for state in states), states)
+                        finally:
+                            if group is not None:
+                                with suppress(ProcessLookupError):
+                                    os.killpg(group, signal.SIGKILL)
+                            if runner.poll() is None:
+                                runner.kill()
 
 
 if __name__ == "__main__":

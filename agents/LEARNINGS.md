@@ -72,3 +72,4 @@ Pause Ready does not prove no Rollout is open. Drain Ready additionally needs no
 - Helmfile invokes `presync` even for a release with `installed: false`. Omit the gate from disabled Collector configurations and use the release or environment context for the probe.
 
 - Helmfile passes its CLI `--kubeconfig` to Helm only. Hooks inherit the Kubernetes environment and run from the state file directory. Convert explicit and inherited relative paths before Helmfile starts.
+- kubectl's request timeout does not bound credential executables or the subprocess as a whole. A credential child can retain stderr after kubectl itself exits. Signal the recorded process group, then reap kubectl.

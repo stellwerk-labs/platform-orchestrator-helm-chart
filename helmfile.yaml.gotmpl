@@ -117,10 +117,10 @@ releases:
     {{- if and .StateValues.installOpenTelemetry (get "enabled" true .StateValues.openTelemetryValues) (has .Environment.Name (list "default" "local")) }}
     hooks:
       - events: ["presync"]
-        command: "bash"
+        command: "python3"
         showlogs: true
         args:
-          - "scripts/wait-for-operator-webhook.sh"
+          - "scripts/wait-for-operator-webhook.py"
           - '{{ `{{ or .Namespace "opentelemetry-operator-system" }}` }}'
           - '{{ `{{ or .Release.KubeContext .Environment.KubeContext }}` }}'
     {{- end }}

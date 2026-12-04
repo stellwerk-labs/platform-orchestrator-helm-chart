@@ -73,3 +73,4 @@ Qualify this integration with the existing chart contracts and a precise source-
 - Retry discovery, registration and identified Collector webhook startup failures within a 120-second budget. Report admission rejection, permission failure and other API errors immediately.
 
 - Use `scripts/helmfile-sync.sh` for gated local and default deployments. It normalizes the Helmfile kubeconfig flag into the shared environment and blocks Helm-only cluster overrides. The Collector hook refuses unverified direct invocations before making its own API call.
+- Enforce the probe deadline in the Python standard library. One kubectl process group covers API discovery, admission, and its exec credential helpers.
