@@ -1,25 +1,28 @@
+{{- with .Subcharts.keycloak }}
+{{- $keycloak := . }}
 {{- if .Values.global.gatewayApi.enabled }}
 {{- with .Values.global.gatewayApi.keycloak }}
 {{- if .hostname }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: {{ include "keycloak.fullname" $ }}
+  name: {{ include "keycloak.fullname" $keycloak }}
   labels:
-    {{- include "keycloak.labels" $ | nindent 4 }}
+    {{- include "keycloak.labels" $keycloak | nindent 4 }}
 spec:
   parentRefs:
-    {{- include "platform-orchestrator.parentRef" (dict "name" (printf "%s-keycloak-gateway" $.Release.Name) "gateway" .) | nindent 4 }}
+    {{- include "platform-orchestrator.parentRef" (dict "name" (printf "%s-keycloak-gateway" (include "platform-orchestrator.fullname" $)) "gateway" .) | nindent 4 }}
   hostnames:
     - {{ .hostname | quote }}
   rules:
     - backendRefs:
-        - name: {{ include "keycloak.fullname" $ }}-service
+        - name: {{ include "keycloak.fullname" $keycloak }}-service
           port: 8080
       matches:
         - path:
             type: PathPrefix
             value: /
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

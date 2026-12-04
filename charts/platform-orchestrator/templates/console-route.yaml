@@ -1,3 +1,5 @@
+{{- with .Subcharts.console -}}
+{{- $console := . -}}
 {{- $pluginUiSources := "" -}}
 {{- $pluginUiOrigins := .Values.gatewayApi.route.pluginUiOrigins -}}
 {{- if not (kindIs "slice" $pluginUiOrigins) -}}
@@ -70,19 +72,19 @@ kind: HTTPRoute
 metadata:
   name: {{ $fullname }}
   labels:
-    {{- include "console.labels" $ | nindent 4 }}
+    {{- include "console.labels" $console | nindent 4 }}
 spec:
   parentRefs:
-    {{- include "platform-orchestrator.parentRef" (dict "name" (printf "%s-frontend-gateway" $.Release.Name) "gateway" $.Values.global.gatewayApi.frontend) | nindent 4 }}
+    {{- include "platform-orchestrator.parentRef" (dict "name" (printf "%s-frontend-gateway" (include "platform-orchestrator.fullname" $)) "gateway" $console.Values.global.gatewayApi.frontend) | nindent 4 }}
   hostnames:
-    - {{ $.Values.global.gatewayApi.frontend.hostname | quote }}
+    - {{ $console.Values.global.gatewayApi.frontend.hostname | quote }}
   rules:
     {{- with .matches }}
     - matches:
         {{- toYaml . | nindent 8 }}
       backendRefs:
         - name: {{ $fullname }}
-          port: {{ $.Values.service.port }}
+          port: {{ $console.Values.service.port }}
       filters:
         - type: ResponseHeaderModifier
           responseHeaderModifier:
@@ -100,5 +102,6 @@ spec:
               - name: Content-Security-Policy
                 value: {{ printf "script-src 'self' 'unsafe-inline' 'unsafe-eval' accounts.google.com https://hcaptcha.com https://*.hcaptcha.com https://*.wistia.com https://*.wistia.net; frame-src accounts.google.com https://hcaptcha.com https://*.hcaptcha.com%s; worker-src blob:;" $pluginUiSources | quote }}
     {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

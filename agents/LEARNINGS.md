@@ -60,3 +60,8 @@ Pause Ready does not prove no Rollout is open. Drain Ready additionally needs no
 - Parent chart versions affect the NATS bootstrap Job name as well as chart/application labels. Compare its exact spec separately and verify the name from the chart version plus rendered spec; do not normalize arbitrary resource names.
 - Offline chart renders generate 16 varying fields across 9 named Secrets. Use an exact field allowance, preserve all Secret identities/static values and checksums, and verify the admission token's generated hash. With no lookup state, IAM and Data Plane admission pod annotations deliberately remain `generated`. Compare frozen component-image overrides separately from the changed default pins and the Data Plane ConfigMap checksum.
 - Generate the chart README with `LC_ALL=en_US.UTF-8` for byte-identical output. `C.UTF-8` reordered 14 unchanged table rows in this environment; the normal-locale rerun restored zero tracked drift without changing templates or values.
+
+## 2026-12-04: Console and Keycloak Gateway attachments
+
+- Helm exposes enabled dependencies under `.Subcharts`, including each child's rendered values and labels. A parent route can share the Gateway name while retaining its child's independent overrides.
+- A redirect can attach successfully while the corresponding application route has a dangling reference. Assert the serving route and its backend separately when rendering a nonstandard release name.
