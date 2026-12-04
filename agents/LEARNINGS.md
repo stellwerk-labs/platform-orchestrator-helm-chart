@@ -73,3 +73,4 @@ Pause Ready does not prove no Rollout is open. Drain Ready additionally needs no
 
 - Helmfile passes its CLI `--kubeconfig` to Helm only. Hooks inherit the Kubernetes environment and run from the state file directory. Convert explicit and inherited relative paths before Helmfile starts.
 - kubectl's request timeout does not bound credential executables or the subprocess as a whole. A credential child can retain stderr after kubectl itself exits. Signal the recorded process group, then reap kubectl.
+- Kubernetes treats a missing explicit kubeconfig as an error and skips missing entries in the inherited list. Kuberc can change command flags independently of kubeconfig. Use kubectl's native parser so credential policy survives any adjustment to probe options.

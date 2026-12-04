@@ -10,6 +10,7 @@ done
 
 args=()
 kubeconfig=
+unset STELLWERK_HELMFILE_KUBECONFIG
 while (( $# )); do
   case $1 in
     --kubeconfig)
@@ -55,7 +56,13 @@ normalize_config() {
 if [[ -n $kubeconfig ]]; then
   config=$kubeconfig
   normalize_config
+  if [[ ! -f $config || ! -r $config ]]; then
+    printf 'Cannot read the requested kubeconfig file: %s\n' "$config" >&2
+    exit 2
+  fi
   KUBECONFIG=$config
+  export STELLWERK_HELMFILE_KUBECONFIG="$config"
+  args=(--kubeconfig "$config" ${args[@]+"${args[@]}"})
 elif [[ -n ${KUBECONFIG:-} ]]; then
   # Helmfile changes its working directory to the state file's directory.
   remaining=$KUBECONFIG
@@ -73,5 +80,8 @@ elif [[ -n ${KUBECONFIG:-} ]]; then
   done
 fi
 
+if [[ -n ${KUBERC:-} && $KUBERC != off && $KUBERC != /* ]]; then
+  export KUBERC="$PWD/$KUBERC"
+fi
 export KUBECONFIG STELLWERK_HELMFILE_SYNC=1
 exec "${HELMFILE:-helmfile}" ${args[@]+"${args[@]}"}

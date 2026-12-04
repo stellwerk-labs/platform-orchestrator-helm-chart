@@ -47,6 +47,8 @@ Set the target with `--kubeconfig`, `KUBECONFIG`, or `--kube-context` so Helm
 and the Collector readiness probe use the same cluster. The probe requires
 Python 3. A direct `helmfile sync` can apply prerequisites before the Collector
 hook refuses to run. Use `helmfile template` for read-only rendering.
+The probe uses the selected kubeconfig and honors kuberc credential plugin
+restrictions. Its command options come from the deployment entry point.
 
 Add your domains to `/etc/hosts`, e.g.:
 ```

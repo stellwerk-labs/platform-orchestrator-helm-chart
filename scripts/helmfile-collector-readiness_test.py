@@ -1,4 +1,4 @@
-"""Exercise the local Collector gate with real Helmfile and kubectl clients."""
+"""Exercise the local Collector gate with real Helmfile and kubectl 1.35+ clients."""
 
 from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,6 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SYNC = ROOT / "scripts/helmfile-sync.sh"
+PROBE = ROOT / "scripts/wait-for-operator-webhook.py"
 
 
 class ForbiddenAPI(BaseHTTPRequestHandler):
@@ -59,8 +60,9 @@ class CollectorTargetContract(unittest.TestCase):
             for name, api in (("first config", first), ("second config", second)):
                 write_kubeconfig(temporary / name, f"http://127.0.0.1:{api.server_port}")
             env = {name: value for name, value in os.environ.items()
-                   if not name.startswith(("HELM_KUBE", "HELMFILE", "STELLWERK_HELMFILE_SYNC"))}
+                   if not name.startswith(("HELM_KUBE", "HELMFILE", "STELLWERK_HELMFILE"))}
             env["KUBECONFIG"] = ":first config:second config:"
+            env["KUBERC"] = "off"
             helmfile = ["-f", str(ROOT / "helmfile.yaml.gotmpl"), "--skip-deps", "--skip-refresh",
                         "-e", "local", "-l", "name=opentelemetry", "--kube-context", "fixture"]
             sync = ["sync", "--args=--dry-run=server --hide-secret"]
@@ -105,10 +107,67 @@ class CollectorTargetContract(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
             self.assertFalse(first.requests or second.requests)
 
+            fallback_env = dict(env, KUBECONFIG="also missing", KUBERNETES_MASTER=f"http://127.0.0.1:{second.server_port}")
+            for path in ("missing", str(temporary)):
+                result = invoke(SYNC, *helmfile, f"--kubeconfig={path}", *sync, settings=fallback_env)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("Cannot read the requested kubeconfig file", result.stderr)
+            missing = dict(fallback_env, STELLWERK_HELMFILE_SYNC="1", STELLWERK_HELMFILE_KUBECONFIG="missing")
+            result = invoke(sys.executable, PROBE, "fixture", settings=missing)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("stat missing: no such file", result.stderr)
+            self.assertFalse(first.requests or second.requests)
+
+    def test_kuberc_cannot_retarget_probe_or_allow_blocked_credentials(self):
+        with tempfile.TemporaryDirectory() as directory, fixture_api() as first, fixture_api() as second:
+            temporary = Path(directory)
+            config = temporary / "kubeconfig"
+            kuberc = temporary / "kuberc"
+            write_kubeconfig(config, f"http://127.0.0.1:{first.server_port}")
+            preferences = {
+                "apiVersion": "kubectl.config.k8s.io/v1beta1", "kind": "Preference",
+                "defaults": [{"command": "create", "options": [
+                    {"name": "server", "default": f"http://127.0.0.1:{second.server_port}"},
+                ]}],
+            }
+            env = dict(os.environ, KUBECONFIG=str(config), KUBERC=str(kuberc),
+                       KUBECTL_KUBERC="true", STELLWERK_HELMFILE_SYNC="1", STELLWERK_HELMFILE_KUBECONFIG="")
+
+            def probe():
+                kuberc.write_text(json.dumps(preferences), encoding="utf-8")
+                return subprocess.run([sys.executable, PROBE, "fixture", "fixture"], env=env,
+                                      text=True, capture_output=True, timeout=20)
+
+            result = probe()
+            self.assertIn("failed to download openapi", result.stderr)
+            self.assertTrue(first.requests)
+            self.assertFalse(second.requests)
+            first.requests.clear()
+
+            marker = temporary / "credential-ran"
+            write_kubeconfig(config, f"https://127.0.0.1:{first.server_port}", {"exec": {
+                "command": sys.executable,
+                "args": ["-c", "import pathlib, sys; pathlib.Path(sys.argv[1]).touch()", str(marker)],
+                "apiVersion": "client.authentication.k8s.io/v1", "interactiveMode": "Never",
+            }})
+            for policy in ({"credentialPluginPolicy": "DenyAll"},
+                           {"credentialPluginPolicy": "Allowlist",
+                            "credentialPluginAllowlist": [{"command": "/fixture/a-different-plugin"}]}):
+                preferences.update(policy)
+                result = probe()
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertRegex(result.stderr, r'getting credentials: plugin .*not (allowed|permitted)')
+                self.assertFalse(marker.exists())
+                self.assertFalse(first.requests or second.requests)
+
+            preferences["credentialPluginAllowlist"] = [{"command": sys.executable}]
+            probe()
+            self.assertTrue(marker.exists())
+            self.assertFalse(second.requests)
+
 
 class CollectorProcessContract(unittest.TestCase):
     def test_deadline_and_signals_stop_the_kubectl_process_group(self):
-        probe = ROOT / "scripts/wait-for-operator-webhook.py"
         with tempfile.TemporaryDirectory() as directory, fixture_api() as server:
             temporary = Path(directory)
             started = temporary / "pids"
@@ -126,14 +185,15 @@ time.sleep(120)
                 "command": sys.executable, "args": [str(helper), str(started)],
                 "apiVersion": "client.authentication.k8s.io/v1", "interactiveMode": "Never",
             }})
-            env = dict(os.environ, KUBECONFIG=str(config), STELLWERK_HELMFILE_SYNC="1")
+            env = dict(os.environ, KUBECONFIG=str(config), KUBERC="off", STELLWERK_HELMFILE_SYNC="1",
+                       STELLWERK_HELMFILE_KUBECONFIG="")
 
             for signum in (None, signal.SIGTERM, signal.SIGINT):
                 with self.subTest(signal=signum):
                     with suppress(FileNotFoundError):
                         started.unlink()
                     begin = time.monotonic()
-                    with subprocess.Popen([sys.executable, probe, "fixture", "fixture"], env=env,
+                    with subprocess.Popen([sys.executable, PROBE, "fixture", "fixture"], env=env,
                                           text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as runner:
                         group = None
                         try:

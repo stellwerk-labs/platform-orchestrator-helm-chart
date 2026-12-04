@@ -1,10 +1,13 @@
 """Wait for real OpenTelemetry Collector admission before the Helmfile sync."""
 
 from contextlib import suppress
+import json
 import os
+from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -38,7 +41,7 @@ def kill_group(group):
         os.killpg(group, signal.SIGKILL)
 
 
-def create_collector(command, timeout):
+def run_kubectl(command, timeout, manifest=""):
     process = None
     cancelled = None
 
@@ -55,7 +58,7 @@ def create_collector(command, timeout):
             if cancelled is not None:
                 kill_group(process.pid)
             try:
-                strategy, errors = process.communicate(PROBE, timeout=timeout)
+                output, errors = process.communicate(manifest, timeout=timeout)
             except subprocess.TimeoutExpired:
                 # The group may still contain an exec credential helper after kubectl exits.
                 kill_group(process.pid)
@@ -65,7 +68,35 @@ def create_collector(command, timeout):
             signal.signal(sig, handler)
         if cancelled is not None:
             raise SystemExit(128 + cancelled)
-    return process.returncode, strategy.strip(), errors.strip()
+    return process.returncode, output.strip(), errors.strip()
+
+
+def probe_preferences(directory):
+    configured = os.environ.get("KUBERC")
+    if configured == "off" or os.environ.get("KUBECTL_KUBERC", "").lower() == "false":
+        return []
+
+    source = Path(configured) if configured else Path.home() / ".kube/kuberc"
+    if not configured:
+        try:
+            source.stat()
+        except FileNotFoundError:
+            # There is no active policy to copy. Keep a newly created file from changing this probe.
+            os.environ["KUBERC"] = "off"
+            return []
+    status, output, failure = run_kubectl(
+        ["kubectl", "kuberc", "view", "--kuberc", str(source), "--output=json"], PROCESS_TIMEOUT,
+    )
+    if status:
+        raise ValueError(f"Cannot read kubectl preferences for the Collector probe: {failure}")
+
+    # Keep credential plugin restrictions while excluding command defaults and aliases.
+    preferences = json.loads(output)
+    preferences.pop("defaults", None)
+    preferences.pop("aliases", None)
+    snapshot = Path(directory) / "kuberc"
+    snapshot.write_text(json.dumps(preferences), encoding="utf-8")
+    return ["--kuberc", str(snapshot)]
 
 
 def retryable(error):
@@ -86,29 +117,10 @@ def retryable(error):
     return missing_collector or (collector_webhook_error and any(cause in error for cause in transient))
 
 
-def main(namespace, context=""):
-    if os.environ.get("STELLWERK_HELMFILE_SYNC") != "1":
-        print("Run this deployment with scripts/helmfile-sync.sh so Helm and the Collector probe share one kubeconfig.",
-              file=sys.stderr)
-        return 1
-
-    command = ["kubectl", "--namespace", namespace]
-    if context:
-        command.extend(("--context", context))
-    command.extend(("--request-timeout=12s", "create", "--dry-run=server",
-                    "-o", "jsonpath={.spec.upgradeStrategy}", "-f", "-"))
-
-    deadline = time.monotonic() + READINESS_TIMEOUT
+def wait_for_collector(command, namespace, deadline):
     failure = "No time left for a Collector admission request"
     while deadline - time.monotonic() >= PROCESS_TIMEOUT:
-        try:
-            status, strategy, failure = create_collector(command, PROCESS_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            print(f"kubectl did not complete the Collector admission probe within {PROCESS_TIMEOUT}s", file=sys.stderr)
-            return 1
-        except OSError as error:
-            print(error, file=sys.stderr)
-            return 1
+        status, strategy, failure = run_kubectl(command, PROCESS_TIMEOUT, PROBE)
         if status == 0:
             # Operator v0.144.0 sets this default through its mutating webhook.
             if strategy == "automatic":
@@ -124,6 +136,32 @@ def main(namespace, context=""):
         time.sleep(RETRY_INTERVAL)
 
     print(f"Timed out waiting for OpenTelemetry Collector admission in {namespace}\n{failure}", file=sys.stderr)
+    return 1
+
+
+def main(namespace, context=""):
+    if os.environ.get("STELLWERK_HELMFILE_SYNC") != "1":
+        print("Run this deployment with scripts/helmfile-sync.sh so Helm and the Collector probe share one kubeconfig.",
+              file=sys.stderr)
+        return 1
+
+    command = ["kubectl", "--namespace", namespace]
+    kubeconfig = os.environ.get("STELLWERK_HELMFILE_KUBECONFIG")
+    if kubeconfig:
+        command.extend(("--kubeconfig", kubeconfig))
+    if context:
+        command.extend(("--context", context))
+    deadline = time.monotonic() + READINESS_TIMEOUT
+    try:
+        with tempfile.TemporaryDirectory() as directory:
+            command.extend(probe_preferences(directory))
+            command.extend(("--request-timeout=12s", "create", "--dry-run=server",
+                            "-o", "jsonpath={.spec.upgradeStrategy}", "-f", "-"))
+            return wait_for_collector(command, namespace, deadline)
+    except subprocess.TimeoutExpired:
+        print(f"kubectl did not complete the Collector admission probe within {PROCESS_TIMEOUT}s", file=sys.stderr)
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
     return 1
 
 
