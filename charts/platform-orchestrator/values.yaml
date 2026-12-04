@@ -632,19 +632,21 @@ global:
         email: ""
         # -- Name of the secret to store the ACME account private key
         privateKeySecretRef: letsencrypt-account-key
-        # -- ACME challenge solvers configuration
-        # Example HTTP-01 solver on the chart's Gateways (with the default
-        # release name), whose exact challenge paths win over the https redirect
-        # of the http listeners:
-        #   - http01:
+        # Example HTTP-01 solver for the default release name. Replace the
+        # example DNS names with your Console and Keycloak hostnames.
+        #   - selector:
+        #       dnsNames:
+        #         - console.example.net
+        #         - keycloak.example.net
+        #     http01:
         #       gatewayHTTPRoute:
         #         parentRefs:
-        #           - name: platform-orchestrator-backend-gateway
-        #             sectionName: http
         #           - name: platform-orchestrator-frontend-gateway
         #             sectionName: http
         #           - name: platform-orchestrator-keycloak-gateway
         #             sectionName: http
+        # -- ACME challenge solvers. Configure a separate solver such as DNS-01
+        # for the API hostname when using the default IAM external authentication.
         solvers: []
 
   # ---------------------------------------------------------------------------
@@ -683,7 +685,7 @@ global:
     backend:
       # -- Hostname for the API gateway
       hostname: "api.platform-orchestrator.local"
-      # -- Enable HTTP listener (port 80). With `https` on, it only redirects to https (308)
+      # -- Enable HTTP listener (port 80). With `https` on, the default route redirects to HTTPS (308)
       http: true
       # -- Enable HTTPS listener (port 443)
       https: true
@@ -741,7 +743,7 @@ global:
     frontend:
       # -- Hostname for the console gateway
       hostname: "console.platform-orchestrator.local"
-      # -- Enable HTTP listener (port 80). With `https` on, it only redirects to https (308)
+      # -- Enable HTTP listener (port 80). With `https` on, the default route redirects to HTTPS (308)
       http: true
       # -- Enable HTTPS listener (port 443)
       https: true
@@ -781,7 +783,7 @@ global:
     keycloak:
       # -- Hostname for the Keycloak gateway
       hostname: "keycloak.platform-orchestrator.local"
-      # -- Enable HTTP listener (port 80). With `https` on, it only redirects to https (308)
+      # -- Enable HTTP listener (port 80). With `https` on, the default route redirects to HTTPS (308)
       http: true
       # -- Enable HTTPS listener (port 443)
       https: true

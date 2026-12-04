@@ -76,3 +76,8 @@ Qualify this integration with the existing chart contracts and a precise source-
 - Enforce the probe deadline in the Python standard library. One kubectl process group covers API discovery, admission, and its exec credential helpers.
 - Require a readable explicitly selected kubeconfig before invoking Helmfile. Pass the explicit path to both clients to retain strict loading if the file disappears. The Collector probe uses a private kuberc snapshot with credential policy preserved and without user command defaults or aliases.
 - Select the native `kuberc view` command when available. Try `alpha kuberc view` only when the top-level command is unknown. A client with active preferences and no native reader stops before the probe.
+
+## 2026-12-04: ACME HTTP-01 and the API gateway
+
+- Keep the API gateway's IAM external authentication for routes attached by the chart and by operators. Recommend a solver such as DNS-01 for the API hostname. The HTTP-01 example selects the Console and Keycloak hostnames explicitly.
+- Document Envoy Gateway `v1.8.0` as a historical redirect and ACME fixture result. The chart continues to use `v1.9.3` in its local environment and the historical `v1.8` line is end of life.

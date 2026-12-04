@@ -75,3 +75,8 @@ Pause Ready does not prove no Rollout is open. Drain Ready additionally needs no
 - kubectl's request timeout does not bound credential executables or the subprocess as a whole. A credential child can retain stderr after kubectl itself exits. Signal the recorded process group, then reap kubectl.
 - Kubernetes treats a missing explicit kubeconfig as an error and skips missing entries in the inherited list. Kuberc can change command flags independently of kubeconfig. Use kubectl's native parser so credential policy survives any adjustment to probe options.
 - Kubectl `1.35` publishes its preference reader under `alpha`, while `1.37` exposes it at the top level. The `1.34` client can apply kuberc defaults without offering either reader.
+
+## 2026-12-04: ACME HTTP-01 and the API gateway
+
+- An exact cert-manager solver route can outrank the redirect and still inherit the Gateway's external authentication. Check the HTTP response, the ACME order and the actual certificate served by the Gateway.
+- Envoy Gateway may publish port `80` while it waits for the TLS Secret. Start the ACME check before the initial certificate exists and verify port `443` after the certificate is ready.

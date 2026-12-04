@@ -44,14 +44,28 @@ IAM and the runner gateway applies header hygiene: it removes the request header
 `Po-Org-Id`, which no product component sends, on every listener it serves.
 
 With TLS on (a Gateway's `https: true`), the API, the Console, OIDC discovery
-and Keycloak are served over HTTPS only: every route attaches to the Gateway's
-`https` listener, and its `http` listener answers each request with a 308
-redirect to the same URL on https (route `<Gateway>-redirect`). Clients
-configured with `http://` get that redirect; configure them with `https://`.
-The `http` listener stays for routes with an exact path, such as cert-manager's
-HTTP-01 solver routes, which win over the redirect. With `https: false`, routes
-attach as before and nothing redirects. The redirect needs an Envoy Gateway that
-accepts status 308 (see the prerequisites).
+and Keycloak application routes use the Gateway's `https` listener. The `http`
+listener defaults to a 308 redirect to the same URL on HTTPS (route
+`<Gateway>-redirect`). Configure clients with `https://`. With HTTP enabled and
+`https: false`, the application routes serve HTTP directly. The redirect
+requires Envoy Gateway support for status 308 (see the prerequisites).
+
+Exact cert-manager HTTP-01 challenge paths take precedence over the redirect.
+Enable Gateway API support in cert-manager and use the enabled Console and
+Keycloak `http` listeners for these challenges. On the API gateway, the
+default IAM external authentication also applies to the solver route, so the
+unauthenticated challenge gets HTTP `401`.
+
+For ACME on the API gateway, configure a solver such as DNS-01 and select it for
+the API hostname with `selector.dnsNames`. To configure the chart's ACME issuer,
+set `global.certificates.issuer.type: acme` and configure the solvers in
+`global.certificates.issuer.acme.solvers`. Give an optional OIDC hostname its own
+matching ACME solver. To use an existing issuer, such as your CA issuer, set
+`global.certificates.createIssuer: false` and set `global.certificates.issuerRef`
+to that issuer. To manage Gateway TLS externally, supply all referenced TLS
+Secrets and set `global.certificates.enabled` and
+`global.certificates.createIssuer` to `false`.
+[cert-manager solver selection](https://cert-manager.io/docs/configuration/acme/#dns-names)
 
 ## Native plugin configuration
 
@@ -209,9 +223,11 @@ there, as the guide shows.
 - [cert-manager](https://cert-manager.io/) (for TLS certificates)
 - [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) and a gateway controller (e.g., Envoy Gateway).
   Chart 0.13.0 is tested with Envoy Gateway v1.9.3. The HTTP to HTTPS redirect
-  needs an Envoy Gateway that accepts status 308: v1.9.3 does, v1.6.1 does not
-  (there the redirect route is Not Accepted and plain HTTP answers 404; HTTPS
-  is unaffected). Versions in between are untested.
+  requires status 308 support. On v1.6.1, Envoy rejects the redirect route and
+  returns 404 for unmatched plain HTTP requests. HTTPS routes still serve
+  traffic. The historical v1.8.0 release also passed the redirect and Console
+  and Keycloak HTTP-01 checks on kind Kubernetes v1.35.0 (arm64) with
+  cert-manager v1.19.2. The v1.8 line is end of life.
 - [CloudNativePG Operator](https://cloudnative-pg.io/) (if using the in-cluster PostgreSQL)
 - OpenBao (external dependency, Vault-compatible)
 
@@ -410,7 +426,7 @@ gateway URL with it.
 | global.certificates.issuer.acme.email | string | `""` | Email address for ACME registration |
 | global.certificates.issuer.acme.privateKeySecretRef | string | `"letsencrypt-account-key"` | Name of the secret to store the ACME account private key |
 | global.certificates.issuer.acme.server | string | `"https://acme-v02.api.letsencrypt.org/directory"` | ACME server URL |
-| global.certificates.issuer.acme.solvers | list | `[]` | ACME challenge solvers configuration Example HTTP-01 solver on the chart's Gateways (with the default release name), whose exact challenge paths win over the https redirect of the http listeners:   - http01:       gatewayHTTPRoute:         parentRefs:           - name: platform-orchestrator-backend-gateway             sectionName: http           - name: platform-orchestrator-frontend-gateway             sectionName: http           - name: platform-orchestrator-keycloak-gateway             sectionName: http |
+| global.certificates.issuer.acme.solvers | list | `[]` | ACME challenge solvers. Configure a separate solver such as DNS-01 for the API hostname when using the default IAM external authentication. |
 | global.certificates.issuer.ca | object | `{"secretName":"ca-key-pair"}` | CA issuer configuration (used when type is "ca") Requires a pre-existing secret with tls.crt and tls.key |
 | global.certificates.issuer.ca.secretName | string | `"ca-key-pair"` | Name of the secret containing the CA certificate key pair |
 | global.certificates.issuerRef | object | `{"kind":"ClusterIssuer","name":"platform-orchestrator-issuer"}` | Reference to the cert-manager issuer to use for certificates |
@@ -435,7 +451,7 @@ gateway URL with it.
 | global.gatewayApi.backend.extAuth.port | int | `8080` | Service port for ext auth |
 | global.gatewayApi.backend.extAuth.service | string | `"platform-orchestrator-iam"` | Service name for ext auth (IAM service) |
 | global.gatewayApi.backend.hostname | string | `"api.platform-orchestrator.local"` | Hostname for the API gateway |
-| global.gatewayApi.backend.http | bool | `true` | Enable HTTP listener (port 80). With `https` on, it only redirects to https (308) |
+| global.gatewayApi.backend.http | bool | `true` | Enable HTTP listener (port 80). With `https` on, the default route redirects to HTTPS (308) |
 | global.gatewayApi.backend.https | bool | `true` | Enable HTTPS listener (port 443) |
 | global.gatewayApi.backend.tls | object | `{"certificateRefs":[{"kind":"Secret","name":"api-platform-orchestrator-cert"}]}` | TLS configuration for the HTTPS listener |
 | global.gatewayApi.backend.tls.certificateRefs | list | `[{"kind":"Secret","name":"api-platform-orchestrator-cert"}]` | Certificate references for TLS termination |
@@ -444,13 +460,13 @@ gateway URL with it.
 | global.gatewayApi.frontend | object | `{"cors":{"allowCredentials":true,"allowMethods":["GET","POST","PUT","PATCH","DELETE","OPTIONS"],"allowOrigins":["https://*.platform-orchestrator.local"],"maxAge":"24h"},"hostname":"console.platform-orchestrator.local","http":true,"https":true,"tls":{"certificateRefs":[{"kind":"Secret","name":"console-platform-orchestrator-cert"}]}}` | Frontend (Console) gateway configuration |
 | global.gatewayApi.frontend.cors | object | `{"allowCredentials":true,"allowMethods":["GET","POST","PUT","PATCH","DELETE","OPTIONS"],"allowOrigins":["https://*.platform-orchestrator.local"],"maxAge":"24h"}` | CORS configuration for the frontend gateway |
 | global.gatewayApi.frontend.hostname | string | `"console.platform-orchestrator.local"` | Hostname for the console gateway |
-| global.gatewayApi.frontend.http | bool | `true` | Enable HTTP listener (port 80). With `https` on, it only redirects to https (308) |
+| global.gatewayApi.frontend.http | bool | `true` | Enable HTTP listener (port 80). With `https` on, the default route redirects to HTTPS (308) |
 | global.gatewayApi.frontend.https | bool | `true` | Enable HTTPS listener (port 443) |
 | global.gatewayApi.frontend.tls | object | `{"certificateRefs":[{"kind":"Secret","name":"console-platform-orchestrator-cert"}]}` | TLS configuration for the HTTPS listener |
 | global.gatewayApi.frontend.tls.certificateRefs | list | `[{"kind":"Secret","name":"console-platform-orchestrator-cert"}]` | Certificate references for TLS termination |
 | global.gatewayApi.keycloak | object | `{"hostname":"keycloak.platform-orchestrator.local","http":true,"https":true,"tls":{"certificateRefs":[{"kind":"Secret","name":"keycloak-platform-orchestrator-cert"}]}}` | Keycloak gateway configuration |
 | global.gatewayApi.keycloak.hostname | string | `"keycloak.platform-orchestrator.local"` | Hostname for the Keycloak gateway |
-| global.gatewayApi.keycloak.http | bool | `true` | Enable HTTP listener (port 80). With `https` on, it only redirects to https (308) |
+| global.gatewayApi.keycloak.http | bool | `true` | Enable HTTP listener (port 80). With `https` on, the default route redirects to HTTPS (308) |
 | global.gatewayApi.keycloak.https | bool | `true` | Enable HTTPS listener (port 443) |
 | global.gatewayApi.keycloak.tls | object | `{"certificateRefs":[{"kind":"Secret","name":"keycloak-platform-orchestrator-cert"}]}` | TLS configuration for the HTTPS listener |
 | global.gatewayApi.keycloak.tls.certificateRefs | list | `[{"kind":"Secret","name":"keycloak-platform-orchestrator-cert"}]` | Certificate references for TLS termination |
