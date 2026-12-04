@@ -71,3 +71,5 @@ Qualify this integration with the existing chart contracts and a precise source-
 
 - Gate the Collector's default and local Helmfile sync after the Operator dependency. The existing Operator namespace is available before the Collector namespace is created. The server dry-run must show the `upgradeStrategy` default applied by Operator `v0.144.0`. Keep the production and disabled-state hook behavior scoped to their existing deployment workflow.
 - Retry discovery, registration and identified Collector webhook startup failures within a 120-second budget. Report admission rejection, permission failure and other API errors immediately.
+
+- Use `scripts/helmfile-sync.sh` for gated local and default deployments. It normalizes the Helmfile kubeconfig flag into the shared environment and blocks Helm-only cluster overrides. The Collector hook refuses unverified direct invocations before making its own API call.

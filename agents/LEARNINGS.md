@@ -70,3 +70,5 @@ Pause Ready does not prove no Rollout is open. Drain Ready additionally needs no
 
 - An endpoint and a CA bundle can precede usable admission. The pinned Collector webhook supplies `spec.upgradeStrategy=automatic` on a server dry-run even though the CRD leaves that field unset.
 - Helmfile invokes `presync` even for a release with `installed: false`. Omit the gate from disabled Collector configurations and use the release or environment context for the probe.
+
+- Helmfile passes its CLI `--kubeconfig` to Helm only. Hooks inherit the Kubernetes environment and run from the state file directory. Convert explicit and inherited relative paths before Helmfile starts.

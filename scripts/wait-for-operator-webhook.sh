@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ ${STELLWERK_HELMFILE_SYNC:-} != 1 ]]; then
+  printf 'Run this deployment with scripts/helmfile-sync.sh so Helm and the Collector probe share one kubeconfig.\n' >&2
+  exit 1
+fi
+
 namespace=${1:?operator namespace is required}
 context=${2:-}
 kubectl=(kubectl --namespace "$namespace")

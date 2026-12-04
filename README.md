@@ -41,6 +41,11 @@ OR (which is the same):
 make setup-local
 ````
 
+For `local` and `default` deployments with OpenTelemetry enabled, use the Make
+targets or run `scripts/helmfile-sync.sh` with your usual Helmfile arguments.
+Set the target with `--kubeconfig`, `KUBECONFIG`, or `--kube-context` so Helm
+and the Collector readiness probe use the same cluster.
+
 Add your domains to `/etc/hosts`, e.g.:
 ```
 127.0.0.1 api.example.com
