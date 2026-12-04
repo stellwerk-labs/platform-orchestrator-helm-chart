@@ -84,9 +84,11 @@ def probe_preferences(directory):
             # There is no active policy to copy. Keep a newly created file from changing this probe.
             os.environ["KUBERC"] = "off"
             return []
-    status, output, failure = run_kubectl(
-        ["kubectl", "kuberc", "view", "--kuberc", str(source), "--output=json"], PROCESS_TIMEOUT,
-    )
+    reader = ["kuberc", "view", "--kuberc", str(source), "--output=json"]
+    status, output, failure = run_kubectl(["kubectl", *reader], PROCESS_TIMEOUT)
+    if status and failure == 'error: unknown command "kuberc" for "kubectl"':
+        # kubectl 1.35 exposes the native preferences reader under alpha.
+        status, output, failure = run_kubectl(["kubectl", "alpha", *reader], PROCESS_TIMEOUT)
     if status:
         raise ValueError(f"Cannot read kubectl preferences for the Collector probe: {failure}")
 

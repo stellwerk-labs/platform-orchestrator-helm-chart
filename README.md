@@ -49,6 +49,8 @@ Python 3. A direct `helmfile sync` can apply prerequisites before the Collector
 hook refuses to run. Use `helmfile template` for read-only rendering.
 The probe uses the selected kubeconfig and honors kuberc credential plugin
 restrictions. Its command options come from the deployment entry point.
+With active kuberc preferences, the probe requires kubectl `1.35` or later.
+Kubectl `1.34` can run the probe when no preferences are active.
 
 Add your domains to `/etc/hosts`, e.g.:
 ```

@@ -150,9 +150,10 @@ class CollectorTargetContract(unittest.TestCase):
                 "args": ["-c", "import pathlib, sys; pathlib.Path(sys.argv[1]).touch()", str(marker)],
                 "apiVersion": "client.authentication.k8s.io/v1", "interactiveMode": "Never",
             }})
+            # The name field is accepted by kubectl 1.35 and later clients.
             for policy in ({"credentialPluginPolicy": "DenyAll"},
                            {"credentialPluginPolicy": "Allowlist",
-                            "credentialPluginAllowlist": [{"command": "/fixture/a-different-plugin"}]}):
+                            "credentialPluginAllowlist": [{"name": "/fixture/a-different-plugin"}]}):
                 preferences.update(policy)
                 result = probe()
                 self.assertEqual(result.returncode, 1, result.stderr)
@@ -160,7 +161,7 @@ class CollectorTargetContract(unittest.TestCase):
                 self.assertFalse(marker.exists())
                 self.assertFalse(first.requests or second.requests)
 
-            preferences["credentialPluginAllowlist"] = [{"command": sys.executable}]
+            preferences["credentialPluginAllowlist"] = [{"name": sys.executable}]
             probe()
             self.assertTrue(marker.exists())
             self.assertFalse(second.requests)
