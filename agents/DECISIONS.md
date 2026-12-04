@@ -55,3 +55,10 @@ Keep the Casbin test’s exact image assertion. Update its IAM version and diges
 ## 2026-12-04: Final RC maintenance documentation
 
 Prepare the final-RC maintenance upgrade procedure without changing chart versions, image pins, routes, values or historical RC release notes. The existing upgrade procedure remains necessary when first introducing the feature.
+
+
+## 2026-12-04: Integrate the published preceding chart RC locally
+
+Merge the preceding chart cut `94d3387f364668989f0f0c2e33395cb5a19f6c9f` into the own final-maintenance branch with a normal signed merge, preserving both histories. Public tag `v0.13.0-rc.1` has signed tag object `2eafad12a92fdeb57519a005cf8e9bb927e3cb90` and resolves to that exact source. Keep its published versions and digest pins unchanged; the prepared maintenance procedure still waits for the compatible final component set.
+
+Qualify this integration with the existing chart contracts and a precise source-render comparison. Local Helm `4.3.2` differs from CI's pinned `4.3.0`; record that limit explicitly. Public tag/release metadata proves source identity and publication state, not consumption or qualification of the published chart and image artifacts. Earlier source-cluster and source-CLI receipts remain bound to their frozen chart and fixture identities.
