@@ -31,6 +31,13 @@ This guide covers the default path first; the choices come at the end.
 
 ## Install or upgrade
 
+The procedure below applies to the preceding RC set. The final RC prepares
+separate drain and pause levels. Once the compatible set is published, use the
+[maintenance-level upgrade procedure](maintenance-levels.md) for subsequent
+upgrades. The upgrade into that feature still needs the existing procedure. Finish or
+cancel open Rollouts while maintenance is off, before enabling maintenance in
+step 3.
+
 1. Remove these keys from your values if you copied them from an earlier
    chart: `control-plane.gatewayApi.route`, `data-plane.gatewayApi.route`,
    `data-plane.gatewayApiOidc.route`, `iam.gatewayApi.route`. The routes are

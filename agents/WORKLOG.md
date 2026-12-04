@@ -57,3 +57,10 @@ Acted on an independent clean-code review: routes attach to the Gateways under a
 - `464a1ab` routes IAM's admin operations to IAM: its rule matches exactly the five operations below `/admin/orgs/<org>/` from IAM's OpenAPI snapshot and rewrites through an Envoy Gateway HTTPRouteFilter; Core keeps the `/admin/orgs` prefix. A probe on kind showed the expression outranking the prefix on Envoy Gateway v1.6.1 and v1.9.3, with no RouteRulesOverlap condition. 11 mutations.
 - `669bd73` serves the gateways over HTTPS only when TLS is on: routes attach to `https`, each Gateway's `http` listener carries one 308 redirect. New `gateway-https-redirect-contract_test.sh`, 10 mutations. Docs: README, guide, release notes.
 - Checks: 26 contract steps and `ct lint --all` green. The cluster rehearsal on the final candidate set checks both live.
+
+
+## 2026-12-04: Final RC maintenance documentation
+
+2026-12-04: Added docs/maintenance-levels.md and linked it from docs/agent-runners.md. The procedure explicitly says prepared for final RC, distinguishes the first upgrade, documents pending journal recovery and compatible restore limits. make lint passed for all 5 charts; no chart payload or dependency changes. Fresh documentation review pending with the public docs slice.
+
+Fresh final documentation review approved the corrected UI labels and explicit first-upgrade precondition. All 5 charts passed make lint; diff check clean. No chart payload change.

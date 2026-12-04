@@ -50,3 +50,8 @@ Keep the Casbin test’s exact image assertion. Update its IAM version and diges
 - IAM's admin rule is a regular expression of exactly its snapshot operations, not a longer prefix: the organization segment sits between `/admin/orgs` and the operation. A rewrite after an expression match needs Envoy Gateway's HTTPRouteFilter (`ReplaceRegexMatch`), so the rule exists only with Envoy Gateway; without it the admin API is Core's alone, as the tie made it before.
 - With TLS on, every chart Gateway serves HTTPS only, from one parent helper and one redirect helper. The redirect follows the plugin charts' UI redirect shape with 308 instead of 301: API clients send other methods than GET, and 308 keeps the method. The http listener stays for exact-path routes such as cert-manager's HTTP-01 solvers.
 - The Console and Keycloak routes still name their Gateway after the release name; under a release name without `platform-orchestrator` they attach nowhere. Left for its own change.
+
+
+## 2026-12-04: Final RC maintenance documentation
+
+Prepare the final-RC maintenance upgrade procedure without changing chart versions, image pins, routes, values or historical RC release notes. The existing upgrade procedure remains necessary when first introducing the feature.

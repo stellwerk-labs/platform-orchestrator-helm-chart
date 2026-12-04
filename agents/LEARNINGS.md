@@ -48,3 +48,8 @@ Image pin updates can invalidate deliberate test expectations. Search the existi
 - Gateway API allows `ReplacePrefixMatch` only with a PathPrefix match; with a regular-expression match, Envoy Gateway's HTTPRouteFilter rewrites.
 - Envoy Gateway ranks a RegularExpression rule above a PathPrefix rule in another route on the same hostname (v1.6.1 and v1.9.3).
 - `make docs` under `LC_ALL=C` reorders the values table; generate the README with the normal locale.
+
+
+## 2026-12-04: Final RC maintenance documentation
+
+Pause Ready does not prove no Rollout is open. Drain Ready additionally needs no active/suspended operation grants and no parked plugin work. Use dry run smoke checks during maintenance; plan-only Deployments are new work.
