@@ -102,14 +102,6 @@ releases:
       - cert-manager/cluster-issuer
     values:
       - {{ .StateValues.openTelemetryOperatorValues | toYaml | nindent 8 }}
-    {{- if .StateValues.autoInitVault }}
-    hooks:
-      - events: ["postsync"]
-        command: "bash"
-        args:
-          - "-c"
-          - "i=0; while [ $i -lt 40 ]; do kubectl get mutatingwebhookconfiguration opentelemetry-operator-mutation -o jsonpath='{.webhooks[0].clientConfig.caBundle}' 2>/dev/null | grep -q . && kubectl get endpoints opentelemetry-operator-webhook -n opentelemetry-operator-system -o jsonpath='{.subsets[0].addresses[0].ip}' 2>/dev/null | grep -q . && exit 0; sleep 3; i=$((i+1)); done; exit 1"
-    {{- end }}
 
   - name: opentelemetry
     namespace: opentelemetry
@@ -122,6 +114,16 @@ releases:
       - opentelemetry-operator-system/opentelemetry-operator
     values:
       - {{ .StateValues.openTelemetryValues | toYaml | nindent 8 }}
+    {{- if and .StateValues.installOpenTelemetry (get "enabled" true .StateValues.openTelemetryValues) (has .Environment.Name (list "default" "local")) }}
+    hooks:
+      - events: ["presync"]
+        command: "bash"
+        showlogs: true
+        args:
+          - "scripts/wait-for-operator-webhook.sh"
+          - '{{ `{{ or .Namespace "opentelemetry-operator-system" }}` }}'
+          - '{{ `{{ or .Release.KubeContext .Environment.KubeContext }}` }}'
+    {{- end }}
 
   - name: platform-orchestrator
     namespace: platform-orchestrator

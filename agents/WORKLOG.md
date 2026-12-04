@@ -77,3 +77,9 @@ Fresh final documentation review approved the corrected UI labels and explicit f
 
 - Moved the Console and Keycloak HTTPRoute templates into the parent chart and attached them using the parent fullname. The render contract covers release and chart overrides, child identity and labels, Console values and CSP, listener combinations, and disabled resources. Against `fccc7ae` it reproduces the missing Console route on the nonstandard release's Gateway.
 - All 26 CI contract entrypoints, `make lint`, `make template` and `make docs` passed. The existing qualification covers Envoy Gateway `v1.9.3`. On `v1.6.1` the 308 route is rejected and plain HTTP stays closed. Intermediate versions and ACME HTTP-01 issuance await separate checks. See `DECISIONS.md` and `LEARNINGS.md`.
+
+## 2026-12-04: Local OpenTelemetry webhook readiness
+
+- Replaced the Vault-coupled Operator `postsync` with a Collector `presync` in default and local environments. Removed the old `autoInitVault` state values, whose sole reader was the readiness check. The Operator dependencies and pinned versions are unchanged.
+- A disposable Kubernetes `v1.37.0` cluster ran cert-manager `v1.19.2` and Operator chart `0.105.0`. The probe exited immediately on admission denial, insufficient RBAC and API connection failure. It recovered in 18 seconds after an outage, required actual webhook mutation after admission registration, and stopped an unavailable call in 104 seconds. Helmfile server dry-runs used the CLI context and environment context against a decoy current context.
+- No Collector namespace or probe persisted. Removed the fixture and its kubeconfigs. A global Helmfile `--namespace` override fails dependency resolution on both source revisions. Evidence is in the coordinator campaign's `takeover/chart-maintenance/` directory. See `DECISIONS.md` and `LEARNINGS.md`.

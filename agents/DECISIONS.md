@@ -66,3 +66,8 @@ Qualify this integration with the existing chart contracts and a precise source-
 ## 2026-12-04: Console and Keycloak Gateway attachments
 
 - Own both HTTPRoutes in the parent chart. It names the Gateways using the parent fullname, while Helm subchart contexts continue to supply Console and Keycloak resource identity and route values.
+
+## 2026-12-04: Local OpenTelemetry webhook readiness
+
+- Gate the Collector's default and local Helmfile sync after the Operator dependency. The existing Operator namespace is available before the Collector namespace is created. The server dry-run must show the `upgradeStrategy` default applied by Operator `v0.144.0`. Keep the production and disabled-state hook behavior scoped to their existing deployment workflow.
+- Retry discovery, registration and identified Collector webhook startup failures within a 120-second budget. Report admission rejection, permission failure and other API errors immediately.

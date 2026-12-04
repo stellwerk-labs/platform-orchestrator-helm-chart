@@ -65,3 +65,8 @@ Pause Ready does not prove no Rollout is open. Drain Ready additionally needs no
 
 - Helm exposes enabled dependencies under `.Subcharts`, including each child's rendered values and labels. A parent route can share the Gateway name while retaining its child's independent overrides.
 - A redirect can attach successfully while the corresponding application route has a dangling reference. Assert the serving route and its backend separately when rendering a nonstandard release name.
+
+## 2026-12-04: Local OpenTelemetry webhook readiness
+
+- An endpoint and a CA bundle can precede usable admission. The pinned Collector webhook supplies `spec.upgradeStrategy=automatic` on a server dry-run even though the CRD leaves that field unset.
+- Helmfile invokes `presync` even for a release with `installed: false`. Omit the gate from disabled Collector configurations and use the release or environment context for the probe.

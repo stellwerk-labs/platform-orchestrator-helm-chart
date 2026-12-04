@@ -10,8 +10,6 @@ installOpenTelemetry: true
 
 installVault: true
 
-autoInitVault: true
-
 initialOrgId: "my-org"
 
 # Resolve the gateway hostnames inside the kind cluster (scripts/kind-gateway-dns.sh).
