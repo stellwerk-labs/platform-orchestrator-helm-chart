@@ -11,7 +11,7 @@ helm template platform-orchestrator "$chart" >"$rendered"
 # The old IAM Pods must be gone before a Casbin binary migrates the shared
 # database, and the chart must point at the qualified IAM release.
 grep -q 'type: Recreate' "$rendered"
-grep -Fq 'image: "ghcr.io/stellwerk-labs/platform-orchestrator-iam:v2.9.0-rc.2@sha256:a348a3bdc05bcddd612a4503d9ae20100323c1dd1ad1d417478a8831965f0359"' "$rendered"
+grep -Fq 'image: "ghcr.io/stellwerk-labs/platform-orchestrator-iam:v2.9.0-rc.4@sha256:307a0e27d04c56d416fba80e4e57d8efc036717442490f3418ae51ffd300d8f8"' "$rendered"
 
 # SpiceDB runtime resources and configuration must not return accidentally.
 if grep -Eq '# Source: .*/spicedb/|authzed/spicedb|SPICEDB_(URL|PRE_SHARED_KEY)' "$rendered"; then

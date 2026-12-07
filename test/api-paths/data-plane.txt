@@ -1,6 +1,6 @@
 # Operations in the OpenAPI specs of the data-plane service, written by
 # scripts/sync-api-paths.py. Refresh them whenever its image pin changes.
-# source: platform-orchestrator-dp tag=v4.5.0-rc.5 commit=9f058ebf135ca590173402ea87186b28088c902f
+# source: platform-orchestrator-dp tag=v4.5.0-rc.7 commit=0e8161f384435c574c4d7e41a88a3a370b3f04c0
 GET /.well-known/jwks
 GET /.well-known/openid-configuration
 POST /internal/orgs/{orgId}/actions/check-provider-usage

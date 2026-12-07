@@ -1,6 +1,6 @@
 # Operations in the OpenAPI specs of the control-plane service, written by
 # scripts/sync-api-paths.py. Refresh them whenever its image pin changes.
-# source: platform-orchestrator-cp tag=v4.2.0-rc.3 commit=3c3207e1eb3bc87480be46d4f719f1997842e92f
+# source: platform-orchestrator-cp tag=v4.2.0-rc.4 commit=31843b921ffa5b18c12ed0cfce84b1c51ee60192
 GET /internal/orgs
 POST /internal/orgs
 GET /internal/orgs/{orgId}
