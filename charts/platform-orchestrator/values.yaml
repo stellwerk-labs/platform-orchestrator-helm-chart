@@ -29,7 +29,7 @@ control-plane:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-cp`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-cp
     # -- Image tag
-    tag: v4.1.2@sha256:6277d5e3ed65c6e02f265d6eb269e72a852d7705700bde354cd2f1c77fed606d
+    tag: v5.0.1@sha256:9b493c25159d31f98a325843de17031b6d2895a54dd3ddfb74a340182e494079
 
   # -- Configuration environment variables (injected via ConfigMap)
   config:
@@ -72,20 +72,21 @@ control-plane:
           name: platform-orchestrator-secrets
           key: natsAuthToken
 
-  # -- Optional Control Plane profiles. Each is inert until an operator
-  # enables it and supplies its settings and referenced Secrets.
+  # -- Control Plane profiles. A profile contributes only while `enabled`;
+  # the plugin profiles stay off until an operator supplies their Secrets.
   configurationProfiles:
     # -- Ordinary Deployment admission: Core guards each ordinary Deployment
-    # against concurrent Pin changes before the Data Plane commits it. Set
-    # `DEPLOYMENT_ADMISSION_IDENTITY` to the UUID of the Data Plane's IAM
-    # platform principal with a static token. The one identity serves every
-    # organization, including organizations created later, so adding an
-    # organization needs no change here. Enable together with
+    # against concurrent Pin changes before the Data Plane commits it, and
+    # admits only the Data Plane's IAM platform principal named here. By
+    # default that is the admission principal IAM provisions under its fixed
+    # UUID (`iam.configurationProfiles.deploymentAdmission`). The one identity
+    # serves every organization, including organizations created later. To
+    # bring your own principal, set its UUID here and its token in
     # `data-plane.configurationProfiles.deploymentAdmission`.
     deploymentAdmission:
-      enabled: false
+      enabled: true
       config:
-        DEPLOYMENT_ADMISSION_IDENTITY: ""
+        DEPLOYMENT_ADMISSION_IDENTITY: "00000000-0000-7200-8000-000000000001"
       requiredConfig:
         - DEPLOYMENT_ADMISSION_IDENTITY
     # -- Offline licence trust is consumed only by Core. This profile does
@@ -139,76 +140,6 @@ control-plane:
     # -- Allow the service account to create tokens (needed for Vault auth)
     allowCreateToken: true
 
-  # -- Gateway API HTTPRoute configuration for the control plane
-  gatewayApi:
-    route:
-      # -- Path matching rules for control plane API endpoints
-      matches:
-      - path:
-          type: RegularExpression
-          value: "/orgs($|/[^/]+($|/(envs|env-types|resource-types|module-providers|runners|runner-rules|modules|module-rules|module-catalogue|module-version-pins|module-version-lifecycle-transactions)($|/.*)|/plugins($|/[^/]+($|/invoke))|/projects($|/[^/]+($|/envs($|/[^/]+($|/(actions/refresh_runner|available-resource-types|deletion-impact)$))))))"
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/module-versions/proposed$"
-      - path:
-          type: RegularExpression
-          value: "^/internal/orgs/[^/]+/projects/[^/]+/envs/[^/]+/module-execution-catalogue$"
-        method: POST
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/drafts/[^/]+/test-snapshots$"
-        method: POST
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/drafts/[^/]+/test-snapshots$"
-        method: OPTIONS
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/draft-test-snapshots/[^/]+$"
-        method: GET
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/modules/[^/]+/draft-test-snapshots/[^/]+$"
-        method: OPTIONS
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/deployment-admissions/[^/]+(/(settle|seal-absence))?$"
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/projects/[^/]+/envs/[^/]+/deployments/[^/]+/actions/acknowledge-outcome$"
-      - path:
-          type: Exact
-          value: /platform-settings/maintenance-status
-      - path:
-          type: RegularExpression
-          value: "^/plugins/[^/]+/maintenance$"
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/plugins/[^/]+/(entitlement|inventory|deployment-reads|authorization-checks|operations/[^/]+(/(modules|authorize|control|check|inventory|resource-events|events|pins(/receipts/[^/]+)?|deployments(/[^/]+/reconcile)?))?)$"
-      - path:
-          type: RegularExpression
-          value: "^/orgs/[^/]+/plugins/[^/]+/projects/[^/]+/envs/[^/]+/deployments/[^/]+/(logs|outputs)$"
-      - path:
-          type: RegularExpression
-          value: "^/(plugin-packages|plugin-installations(/[^/]+(/(identity|upgrade|organization-mode|actions/[^/]+|organizations/[^/]+))?)?|plugin-entitlement-bundles|plugin-audit-events)$"
-      # -- Optional observation service routes. Enable only with the qualified matching server/Runner set; no plugin is installed or licensed by this switch.
-      observation:
-        enabled: false
-        matches:
-          - path:
-              type: RegularExpression
-              value: "^/orgs/[^/]+/plugins/[^/]+/observations/v1/(runs(/[^/]+(/redeploy)?)?|requests/[^/]+(/resolve)?|grants/[^/]+|redeployments/[^/]+(/resolve)?|targets/query)$"
-      # -- Admin API route configuration (rewrites /admin/orgs -> /internal/orgs)
-      admin:
-        matches:
-        - path:
-            type: PathPrefix
-            value: "/admin/orgs"
-        rewrite:
-          path:
-            type: ReplacePrefixMatch
-            replacePrefixMatch: "/internal/orgs"
-
 # -----------------------------------------------------------------------------
 # Data Plane
 # -----------------------------------------------------------------------------
@@ -225,7 +156,7 @@ data-plane:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-dp`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-dp
     # -- Image tag
-    tag: v4.4.2@sha256:0edb671b59c73237f94c9bdad1c370563825410305ff71a97ea0ab467c190b32
+    tag: v5.0.1@sha256:3f8730e8d889fa4a6de41a50f61379d94df520cce94f33f59c87427016e97882
 
   # -- Service configuration
   service:
@@ -235,7 +166,7 @@ data-plane:
   # -- Configuration environment variables (injected via ConfigMap)
   config:
     # -- Runner image used for deployments. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-runner:vX.Y.Z`
-    RUNNER_IMAGE: ghcr.io/stellwerk-labs/platform-orchestrator-runner:v3.3.1@sha256:5e6a09c4a9e51a5d97c8c88be56cbeeac6fc4cfdffa2408062a682bc74954b39
+    RUNNER_IMAGE: ghcr.io/stellwerk-labs/platform-orchestrator-runner:v3.4.1@sha256:39995d669098675e9bf3a9f2fdba68e15719ebe95b4b64baa1ca769847891791
     # -- Internal data plane hostname (headless service FQDN)
     # Format: <headless svc name>.<namespace>.svc.cluster.local
     INTERNAL_DATAPLANE_HOSTNAME: platform-orchestrator-data-plane.platform-orchestrator.svc.cluster.local
@@ -296,31 +227,67 @@ data-plane:
           name: platform-orchestrator-secrets
           key: runnerTokenSalt
 
-  # -- Optional Data Plane profiles. Each is inert until an operator enables
-  # it and supplies its settings and referenced Secrets. The admission
-  # endpoints are not public: the operator provides the authenticated HTTPS
-  # backend Gateway origin.
+  # -- Optional Data Plane profiles. A profile contributes only while
+  # `enabled`. The admission endpoints are not public: the Data Plane reaches
+  # them through the authenticated HTTPS backend Gateway origin.
   configurationProfiles:
     # -- Ordinary Deployment admission: the Data Plane asks Core to guard each
-    # ordinary Deployment before it commits it, with the token of its IAM
-    # platform principal, the one that
-    # `control-plane.configurationProfiles.deploymentAdmission` names. The
-    # plugin admission checker can be the same principal and token. Enable
-    # together with the Control Plane profile.
+    # ordinary Deployment before it commits it, with the token of the IAM
+    # platform principal that
+    # `control-plane.configurationProfiles.deploymentAdmission` names. By
+    # default it calls the API hostname, which the Data Plane must resolve
+    # and reach over HTTPS from inside the cluster, with the token the chart
+    # generates (`deploymentAdmissionToken`). The gateway turns the token
+    # into an identity only over HTTPS and with Envoy Gateway; without them,
+    # point the origin at an authenticating gateway. It needs the Control
+    # Plane profile. Disable all three admission profiles to turn admission
+    # off, which also turns off native agents.
     deploymentAdmission:
-      enabled: false
+      enabled: true
       config:
-        DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL: ""
+        DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL: "https://{{ .Values.global.gatewayApi.backend.hostname }}"
         DEPLOYMENT_ADMISSION_CORE_BEARER_TOKEN_FILE: /var/run/secrets/stellwerk/deployment-admission/core-bearer-token
       requiredConfig:
         - DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL
       httpsOrigins:
         - DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL
+      podAnnotations:
+        checksum/deployment-admission-token: '{{ include "platform-orchestrator.deploymentAdmissionTokenChecksum" . }}'
       secretFiles:
         - name: deployment-admission-core-token
-          secretName: ""
-          key: core-bearer-token
+          secretName: platform-orchestrator-secrets
+          key: deploymentAdmissionToken
           mountPath: /var/run/secrets/stellwerk/deployment-admission/core-bearer-token
+    # -- Sign the commands the Data Plane sends to native agents. The chart
+    # generates the Ed25519 key once, as a PKCS#8 PEM in
+    # `platform-orchestrator-secrets` (`pipelineSigningKey`), and keeps it on
+    # upgrades; each agent verifies with its public half (see the install
+    # notes). To bring your own key, point `secretFiles[0]` at your Secret.
+    # A new key needs every agent to switch to its public half at once.
+    pipelineSigning:
+      enabled: true
+      config:
+        PIPELINE_SIGNING_KEY_FILE: /var/run/secrets/stellwerk/pipeline/signing-key.pem
+      secretFiles:
+        - name: pipeline-signing-key
+          secretName: platform-orchestrator-secrets
+          key: pipelineSigningKey
+          mountPath: /var/run/secrets/stellwerk/pipeline/signing-key.pem
+    # -- Trust the API certificate when an issuer that the chart creates
+    # (`selfSigned` or `ca`) signs it, so the Data Plane can call the API
+    # hostname over HTTPS. It mounts that CA, the `ca.crt` of the chart's CA
+    # Secret (or, for `ca`, of the API certificate Secret), as an extra
+    # certificate directory next to the image's own. Public ACME certificates
+    # and an operator's own issuer turn it off; set `enabled` to override.
+    coreTrust:
+      enabled: '{{ include "platform-orchestrator.chartIssuesCoreCA" . }}'
+      config:
+        SSL_CERT_DIR: /etc/ssl/certs:/etc/stellwerk/core-ca
+      secretFiles:
+        - name: core-ca
+          secretName: '{{ include "platform-orchestrator.coreCASecret" . }}'
+          key: ca.crt
+          mountPath: /etc/stellwerk/core-ca/ca.crt
     # -- Native external-deployment admission for plugin dispatches, with the
     # verifier key and the plugin admission checker's token.
     nativeExternalDeployment:
@@ -350,40 +317,6 @@ data-plane:
     # -- Allow the service account to create tokens (needed for Vault auth)
     allowCreateToken: true
 
-  # -- Gateway API HTTPRoute configuration for the data plane
-  gatewayApi:
-    route:
-      # -- Path matching rules for data plane API endpoints
-      matches:
-        - path:
-            type: Exact
-            value: /platform-settings/deployments
-        - path:
-            type: Exact
-            value: /platform-settings/cost-estimation
-        - path:
-            type: RegularExpression
-            value: "/orgs/[^/]+/(deployments|deployment-queue|last-deployments|active-resources|metadata-keys)($|/.*)"
-        - path:
-            type: RegularExpression
-            value: "^/orgs/[^/]+/module-test-deployments$"
-          method: POST
-        - path:
-            type: RegularExpression
-            value: "^/orgs/[^/]+/module-test-deployments$"
-          method: OPTIONS
-      # -- Request timeout for data plane routes
-      timeouts:
-        request: 45s
-
-  # -- Gateway API HTTPRoute for OIDC endpoints (built-in OIDC provider)
-  gatewayApiOidc:
-    route:
-      matches:
-        - path:
-            type: RegularExpression
-            value: '/\.well-known/(openid-configuration|jwks)$'
-
 # -----------------------------------------------------------------------------
 # Runner Gateway
 # -----------------------------------------------------------------------------
@@ -394,7 +327,7 @@ runnerGateway:
   replicaCount: 2
   image:
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-runner
-    tag: v3.3.1@sha256:5e6a09c4a9e51a5d97c8c88be56cbeeac6fc4cfdffa2408062a682bc74954b39
+    tag: v3.4.1@sha256:39995d669098675e9bf3a9f2fdba68e15719ebe95b4b64baa1ca769847891791
     pullPolicy: IfNotPresent
   service:
     port: 8080
@@ -422,13 +355,13 @@ iam:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-iam`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-iam
     # -- Image tag
-    tag: v2.8.2@sha256:65ad9829b2d49bd96a17e6278e36ee67094ff0da53a8b649b5d67ba473cd6491
+    tag: v2.9.1@sha256:f3b084890cc7685441e18fe5954a8323082492ba6fa9342f6ef6a875c1209854
 
   # -- Configuration environment variables (injected via ConfigMap)
   config:
     # -- Human user UUIDs (comma-separated) allowed to read installation settings. Organization roles do not grant access.
     PLATFORM_SETTINGS_READERS: ""
-    # -- Human user UUIDs (comma-separated) allowed to change installation settings; writers also read.
+    # -- Human user UUIDs (comma-separated) allowed to change installation settings; writers also read. Each must be an existing IAM user.
     PLATFORM_SETTINGS_WRITERS: ""
     # -- Explicit recovery only: reset persisted session policy from environment defaults on IAM startup. Return to false after recovery.
     SESSION_POLICY_RESET_TO_DEFAULTS: "false"
@@ -502,9 +435,30 @@ iam:
           name: platform-orchestrator-secrets
           key: superUserToken
 
-  # -- Plugin workload identity (contract level v1alpha). Both profiles are
-  # disabled by default, which keeps the token exchange off and renders no RBAC.
+  # -- IAM profiles. The plugin workload identity profiles (contract level
+  # v1alpha) are disabled by default, which keeps the token exchange off and
+  # renders no RBAC.
   configurationProfiles:
+    # -- Provision the Data Plane's admission principal: at start IAM creates
+    # or updates the platform principal with the fixed UUID that
+    # `control-plane.configurationProfiles.deploymentAdmission` names, with
+    # the static token in this file. The chart generates the token once
+    # (`deploymentAdmissionToken`, `SU-` and 64 base64url characters) and
+    # keeps it. IAM and the Data Plane read it only at start: after writing a
+    # new token into the Secret, `helm upgrade` restarts both. Needs an IAM
+    # image with the admission bootstrap. Disable it when you bring your own
+    # principal.
+    deploymentAdmission:
+      enabled: true
+      config:
+        DEPLOYMENT_ADMISSION_TOKEN_FILE: /var/run/secrets/stellwerk/deployment-admission/token
+      podAnnotations:
+        checksum/deployment-admission-token: '{{ include "platform-orchestrator.deploymentAdmissionTokenChecksum" . }}'
+      secretFiles:
+        - name: deployment-admission-token
+          secretName: platform-orchestrator-secrets
+          key: deploymentAdmissionToken
+          mountPath: /var/run/secrets/stellwerk/deployment-admission/token
     # -- Exchange projected Kubernetes ServiceAccount tokens of plugin
     # workloads for short-lived IAM tokens. Enabling it requires
     # `PLUGIN_WORKLOAD_TOKEN_ISSUER` and an IAM image with the exchange. IAM
@@ -545,25 +499,6 @@ iam:
           key: jwks.json
           mountPath: /etc/stellwerk/plugin-workload/jwks.json
 
-  # -- Gateway API HTTPRoute configuration for IAM
-  gatewayApi:
-    route:
-      # -- Path matching rules for IAM API endpoints (auth, users, roles, etc.)
-      matches:
-        - path:
-            type: RegularExpression
-            value: "/(auth/register|auth/logout|auth/login|auth/device|auth/session(/activity)?|platform-settings/sessions|auth/plugin-workload-token|auth/sso/.+|(plugin-workload-bindings(/[^/]+)?)|(platform-principals(/[^/]+(/actions/regenerate)?)?)|(users/.+)|(orgs/[^/]+/members)|(orgs/[^/]+/memberships.*)|(orgs/[^/]+/users/[^/]+/memberships.*)|(orgs/[^/]+/service-users.*)|(orgs/[^/]+/invitations.*)|(orgs/[^/]+/roles.*)|(orgs/[^/]+/permissions)|(orgs/[^/]+/plugins/[^/]+/capabilities)|(orgs/[^/]+/projects/[^/]+/users.*)|(orgs/[^/]+/projects/[^/]+/envs/[^/]+/users.*)|current-user|auth/check-permissions|(devicelogins/.+)|(orgs/[^/]+/scim/group-mappings.*)|(scim/v2/orgs/[^/]+($|/.*)))"
-      # -- Admin API route configuration (rewrites /admin/orgs -> /internal/orgs)
-      admin:
-        matches:
-          - path:
-              type: PathPrefix
-              value: "/admin/orgs"
-        rewrite:
-          path:
-            type: ReplacePrefixMatch
-            replacePrefixMatch: "/internal/orgs"
-
 # -----------------------------------------------------------------------------
 # Console (Frontend)
 # -----------------------------------------------------------------------------
@@ -574,7 +509,7 @@ console:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-frontend`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-frontend
     # -- Image tag
-    tag: v1.7.0@sha256:513c66f1a3635300a8853e5ac452c71efb3270f7692fff3537a5132f7b1fe815
+    tag: v1.8.0@sha256:5de84243d1aa6a48ee7f3917d5c1ab80a1a59a0f8e4d13101d12bf97276961fc
 
   # -- Configuration environment variables (injected via ConfigMap)
   config:
@@ -678,7 +613,11 @@ global:
       kind: ClusterIssuer
     # -- Issuer configuration (only used when createIssuer is true)
     issuer:
-      # -- Issuer type: "selfSigned", "ca", or "acme"
+      # -- Issuer type: "selfSigned", "ca", or "acme". With "selfSigned" the
+      # self-signed issuer signs one CA, `<issuerRef.name>-ca` (10 years, its
+      # key never rotates), and that CA issues the gateway certificates.
+      # Trust the CA once: it is the `ca.crt` of its Secret and of every
+      # gateway certificate Secret.
       type: selfSigned
       # -- CA issuer configuration (used when type is "ca")
       # Requires a pre-existing secret with tls.crt and tls.key
@@ -693,11 +632,21 @@ global:
         email: ""
         # -- Name of the secret to store the ACME account private key
         privateKeySecretRef: letsencrypt-account-key
-        # -- ACME challenge solvers configuration
-        # Example HTTP-01 solver:
-        #   - http01:
-        #       ingress:
-        #         class: envoy-gateway
+        # Example HTTP-01 solver for the default release name. Replace the
+        # example DNS names with your Console and Keycloak hostnames.
+        #   - selector:
+        #       dnsNames:
+        #         - console.example.net
+        #         - keycloak.example.net
+        #     http01:
+        #       gatewayHTTPRoute:
+        #         parentRefs:
+        #           - name: platform-orchestrator-frontend-gateway
+        #             sectionName: http
+        #           - name: platform-orchestrator-keycloak-gateway
+        #             sectionName: http
+        # -- ACME challenge solvers. Configure a separate solver such as DNS-01
+        # for the API hostname when using the default IAM external authentication.
         solvers: []
 
   # ---------------------------------------------------------------------------
@@ -736,7 +685,7 @@ global:
     backend:
       # -- Hostname for the API gateway
       hostname: "api.platform-orchestrator.local"
-      # -- Enable HTTP listener (port 80)
+      # -- Enable HTTP listener (port 80). With `https` on, the default route redirects to HTTPS (308)
       http: true
       # -- Enable HTTPS listener (port 443)
       https: true
@@ -794,7 +743,7 @@ global:
     frontend:
       # -- Hostname for the console gateway
       hostname: "console.platform-orchestrator.local"
-      # -- Enable HTTP listener (port 80)
+      # -- Enable HTTP listener (port 80). With `https` on, the default route redirects to HTTPS (308)
       http: true
       # -- Enable HTTPS listener (port 443)
       https: true
@@ -834,7 +783,7 @@ global:
     keycloak:
       # -- Hostname for the Keycloak gateway
       hostname: "keycloak.platform-orchestrator.local"
-      # -- Enable HTTP listener (port 80)
+      # -- Enable HTTP listener (port 80). With `https` on, the default route redirects to HTTPS (308)
       http: true
       # -- Enable HTTPS listener (port 443)
       https: true

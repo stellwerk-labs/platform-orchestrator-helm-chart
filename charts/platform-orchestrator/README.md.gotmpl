@@ -2,11 +2,11 @@
 
 {{ template "chart.description" . }}
 
-Chart `0.12.4` pins Runner `3.3.1`, which fixes GO-2026-6974 and GO-2026-6278
-in its bundled Infracost, next to Control Plane `4.1.2`, Data Plane `4.4.2` and
-IAM `2.8.2`. See the [release notes](../../docs/releases/v0.12.4.md) for the
-compatible component set and retained upgrade requirements. Provider retirement
-remains opt-in; see the [activation guide](../../docs/provider-retirement.md).
+Chart `0.13.0` pins Control Plane `5.0.1`, Data Plane `5.0.1`, IAM `2.9.1`,
+Runner `3.4.1` and Console `1.8.0`. See the
+[release notes](../../docs/releases/v0.13.0.md) for migration and upgrade steps.
+Provider retirement requires explicit activation. See the
+[activation guide](../../docs/provider-retirement.md).
 
 Back up all installation databases and test restoration before upgrading.
 Reverting only images or a Helm revision over newer schemas is not a supported
@@ -28,6 +28,45 @@ The chart deploys the following components:
 | **Runner gateway** | runner image | Outbound HTTPS interface for agents and deployment Jobs |
 | **Keycloak** | `keycloak` | Identity provider and SSO |
 
+## API routes
+
+The chart routes the public API of the Control Plane, Data Plane and IAM on
+`global.gatewayApi.backend.hostname`. The route table is part of the chart
+(`files/api-routes.yaml`) and matches the component versions the chart pins,
+so an upgrade brings every route its components serve. Routes are not values:
+since chart 0.13.0, rendering fails while `control-plane`, `data-plane` or
+`iam` still set `gatewayApi.route`, or `data-plane` sets
+`gatewayApiOidc.route`. Remove these keys from your values. The observation
+routes for observer plugins are always on; the former
+`control-plane.gatewayApi.route.observation.enabled` switch no longer exists.
+Every route to the Control Plane, the Data Plane (including OIDC discovery),
+IAM and the runner gateway applies header hygiene: it removes the request header
+`Po-Org-Id`, which no product component sends, on every listener it serves.
+
+With TLS on (a Gateway's `https: true`), the API, the Console, OIDC discovery
+and Keycloak application routes use the Gateway's `https` listener. The `http`
+listener defaults to a 308 redirect to the same URL on HTTPS (route
+`<Gateway>-redirect`). Configure clients with `https://`. With HTTP enabled and
+`https: false`, the application routes serve HTTP directly. The redirect
+requires Envoy Gateway support for status 308 (see the prerequisites).
+
+Exact cert-manager HTTP-01 challenge paths take precedence over the redirect.
+Enable Gateway API support in cert-manager and use the enabled Console and
+Keycloak `http` listeners for these challenges. On the API gateway, the
+default IAM external authentication also applies to the solver route, so the
+unauthenticated challenge gets HTTP `401`.
+
+For ACME on the API gateway, configure a solver such as DNS-01 and select it for
+the API hostname with `selector.dnsNames`. To configure the chart's ACME issuer,
+set `global.certificates.issuer.type: acme` and configure the solvers in
+`global.certificates.issuer.acme.solvers`. Give an optional OIDC hostname its own
+matching ACME solver. To use an existing issuer, such as your CA issuer, set
+`global.certificates.createIssuer: false` and set `global.certificates.issuerRef`
+to that issuer. To manage Gateway TLS externally, supply all referenced TLS
+Secrets and set `global.certificates.enabled` and
+`global.certificates.createIssuer` to `false`.
+[cert-manager solver selection](https://cert-manager.io/docs/configuration/acme/#dns-names)
+
 ## Native plugin configuration
 
 The `control-plane.configurationProfiles.nativePluginEntitlements`
@@ -46,6 +85,16 @@ change; `subPath` mounts do not refresh in place. Secrets contain only public
 issuer keys and signed documents, never the signing key. Expiry and revocation
 stop new work while preserving previously activated read and recovery access
 under the existing permissions.
+
+With the plugin host on (`nativePluginGateway`), Control Plane 5.0.1 uses
+`PLUGIN_CA_FILE` as the sole trust bundle for plugin backend connections.
+Set it to `plugin-ca.pem` in the Secret for the profile's `native-plugin-ca`
+entry.
+A plugin backend whose certificate another CA issued, a public one included,
+is refused. An empty `plugin-ca.pem` stops the Control Plane at startup. To run
+without a plugin CA, set `PLUGIN_CA_FILE: ""` in the profile's `config` and
+leave the `native-plugin-ca` entry out of its `secretFiles`; Core then verifies
+plugin backends against the platform's trust roots.
 
 IAM authorises the Plugin Manager API. Name its operators as comma-separated
 user IDs in `iam.config.PLUGIN_MANAGER_WRITERS` (manage plugins, includes read)
@@ -149,54 +198,37 @@ mount: roll IAM after the cluster rotates its signing keys.
 `PLUGIN_WORKLOAD_STATIC_TOKEN_ADAPTER: v1alpha` keeps static tokens of bound
 service users usable during a migration only; leave it empty in production.
 
-## Ordinary Deployment admission
+## Native agents and Deployment admission
 
-The Data Plane can ask Core to guard each ordinary Deployment against
-concurrent Pin changes before it commits it. Both profiles are off by default;
-enable them together:
+A fresh installation is ready for native agents. The chart generates the
+Data Plane's pipeline signing key and the Deployment admission token once and
+keeps them; IAM provisions the admission principal from that token under a
+fixed UUID; Core admits only that principal; and the Data Plane calls Core at
+`https://<global.gatewayApi.backend.hostname>` for every Deployment, so its
+pods must reach that address. The install notes print the runner gateway URL,
+the CA and the verification key an agent needs. See
+[Agent Runners with the chart](../../docs/agent-runners.md) for the upgrade
+steps, rotation, your own principal or Secrets, and job Runner retirement.
 
-1. As a holder of `plugin_workload_binding_write`, create an IAM platform
-   principal with a static token (`POST /platform-principals`), or reuse the
-   plugin admission checker. It belongs to no organization, so one principal
-   serves every organization.
-2. Store its token as `core-bearer-token` in a Secret and enable
-   `data-plane.configurationProfiles.deploymentAdmission` with that Secret and
-   the authenticated HTTPS backend Gateway origin.
-3. Enable `control-plane.configurationProfiles.deploymentAdmission` with the
-   principal's UUID.
-
-```yaml
-control-plane:
-  configurationProfiles:
-    deploymentAdmission:
-      enabled: true
-      config:
-        DEPLOYMENT_ADMISSION_IDENTITY: "<data-plane-principal-uuid>"
-data-plane:
-  configurationProfiles:
-    deploymentAdmission:
-      enabled: true
-      config:
-        DEPLOYMENT_ADMISSION_CORE_GATEWAY_URL: https://api.example.com
-      secretFiles:
-        - name: deployment-admission-core-token
-          secretName: data-plane-admission-token-v1
-          key: core-bearer-token
-          mountPath: /var/run/secrets/stellwerk/deployment-admission/core-bearer-token
-```
-
-Core admits Deployments of every organization as this one identity, including
-organizations created later, so a new organization needs no change here and no
-restart. Core asks IAM on every callback and refuses any other identity with
-`403 deployment_admission_service_forbidden`. The token is a `subPath` mount:
-use a versioned Secret name and roll the Data Plane after a token rotation.
+The chart keeps generated values with Helm's `lookup`. `helm install`,
+`helm upgrade`, helmfile and tools that run Helm's install and upgrade (such
+as the Terraform Helm provider or Flux) can use them. `helm template`, and
+GitOps tools that render with it (such as Argo CD), regenerate them on every
+render: bring your own Secrets for the signing key and the admission token
+there, as the guide shows.
 
 ## Prerequisites
 
 - Kubernetes 1.27+
-- Helm 3.x
+- Helm 3.14 or later
 - [cert-manager](https://cert-manager.io/) (for TLS certificates)
-- [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) and a gateway controller (e.g., Envoy Gateway)
+- [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) and a gateway controller (e.g., Envoy Gateway).
+  Chart 0.13.0 is tested with Envoy Gateway v1.9.3. The HTTP to HTTPS redirect
+  requires status 308 support. On v1.6.1, Envoy rejects the redirect route and
+  returns 404 for unmatched plain HTTP requests. HTTPS routes still serve
+  traffic. The historical v1.8.0 release also passed the redirect and Console
+  and Keycloak HTTP-01 checks on kind Kubernetes v1.35.0 (arm64) with
+  cert-manager v1.19.2. The v1.8 line is end of life.
 - [CloudNativePG Operator](https://cloudnative-pg.io/) (if using the in-cluster PostgreSQL)
 - OpenBao (external dependency, Vault-compatible)
 
@@ -294,7 +326,7 @@ to mount additional secrets as environment variables if needed.
 
 ## Secrets
 
-All secrets are **auto-generated** by the chart (or its subcharts) on first install and preserved across upgrades. No pre-existing secrets are required.
+All secrets are **auto-generated** by the chart (or its subcharts) on first install and preserved across upgrades through Helm's `lookup`. No pre-existing secrets are required with `helm install` and `helm upgrade`; renderers without `lookup` regenerate them on every render (see [Native agents and Deployment admission](#native-agents-and-deployment-admission)). Never delete `platform-orchestrator-secrets`: the next upgrade generates every value in it anew, pods pick the new values up only as they restart, and until all of them have restarted and every agent has the new verification key, NATS connections, Runner tokens issued before, gateway receipts, agent commands and Deployment admission fail.
 
 | Secret Name | Keys | Created By | Used By |
 |-------------|------|------------|---------|
@@ -305,7 +337,7 @@ All secrets are **auto-generated** by the chart (or its subcharts) on first inst
 | `keycloak-db-secret` | `username`, `password` | cnpg-databases | Keycloak |
 | `keycloak-bootstrap-admin` | `username`, `password` | keycloak | Keycloak |
 | `keycloak-client-secret` | `clientSecret` | keycloak | Keycloak, IAM |
-| `platform-orchestrator-secrets` | `natsAuthToken`, `runnerTokenSalt`, `runnerGatewayReceiptKey`, `ssoStateSecret`, `superUserToken` | parent chart | Internal messaging, runner gateway, Control Plane, Data Plane, IAM |
+| `platform-orchestrator-secrets` | `natsAuthToken`, `runnerTokenSalt`, `runnerGatewayReceiptKey`, `pipelineSigningKey`, `deploymentAdmissionToken`, `deploymentAdmissionTokenGenerated`, `ssoStateSecret`, `superUserToken` | parent chart | Internal messaging, runner gateway, Control Plane, Data Plane, IAM |
 
 ## Database transport security
 

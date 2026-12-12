@@ -41,6 +41,17 @@ OR (which is the same):
 make setup-local
 ````
 
+For `local` and `default` deployments with OpenTelemetry enabled, use the Make
+targets or run `scripts/helmfile-sync.sh` with your usual Helmfile arguments.
+Set the target with `--kubeconfig`, `KUBECONFIG`, or `--kube-context` so Helm
+and the Collector readiness probe use the same cluster. The probe requires
+Python 3. A direct `helmfile sync` can apply prerequisites before the Collector
+hook refuses to run. Use `helmfile template` for read-only rendering.
+The probe uses the selected kubeconfig and honors kuberc credential plugin
+restrictions. Its command options come from the deployment entry point.
+With active kuberc preferences, the probe requires kubectl `1.35` or later.
+Kubectl `1.34` can run the probe when no preferences are active.
+
 Add your domains to `/etc/hosts`, e.g.:
 ```
 127.0.0.1 api.example.com

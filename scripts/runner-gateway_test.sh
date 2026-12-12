@@ -8,6 +8,18 @@ trap 'rm -f "$rendered"' EXIT
 helm template platform-orchestrator "$chart" --namespace platform-orchestrator >"$rendered"
 grep -q 'RUNNER_GATEWAY_INTERNAL_URL: http://platform-orchestrator-runner-gateway.platform-orchestrator.svc:8080/runner-gateway' "$rendered"
 
+# The gateway asks the Data Plane's Service for job Runner legacy receipts,
+# under whatever name that Service gets.
+authority() {
+  grep -A1 -- '- name: RUNNER_GATEWAY_DEPLOYMENT_AUTHORITY_DP_URL' "$rendered" | sed -n 's/^ *value: //p'
+}
+test "$(authority)" = '"http://platform-orchestrator-data-plane:8080"'
+helm template other "$chart" --namespace tenant-a >"$rendered"
+test "$(authority)" = '"http://other-data-plane:8080"'
+grep -qx '  name: other-data-plane' "$rendered"
+helm template platform-orchestrator "$chart" --set-string data-plane.fullnameOverride=deployments >"$rendered"
+test "$(authority)" = '"http://deployments:8080"'
+
 helm template platform-orchestrator "$chart" \
   --set-string global.config.NATS_URL=nats://contract-nats:4222 \
   --set-string data-plane.config.RUNNER_GATEWAY_URL=https://public.example.test/runner-gateway \

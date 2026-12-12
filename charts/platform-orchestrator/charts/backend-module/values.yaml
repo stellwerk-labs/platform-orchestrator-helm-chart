@@ -96,7 +96,13 @@ config: {}
 # path; Helm rendering fails closed when any reference is incomplete. An
 # enabled profile with `serviceAccountIssuerDiscovery: true` mounts the pod's
 # ServiceAccount token and binds the ServiceAccount to the read-only ClusterRole
-# `system:service-account-issuer-discovery`.
+# `system:service-account-issuer-discovery`. `enabled`, each `config` value and
+# each `secretName` may be a template, rendered with tpl in this backend's scope
+# (for example `"https://{{ .Values.global.gatewayApi.backend.hostname }}"`);
+# a templated `enabled` must render to `true` or `false`, and the checks apply
+# to the rendered values. `podAnnotations` of an enabled profile, also rendered
+# with tpl, annotate the pod, for example to restart it when a Secret changes;
+# rendering fails when two of them, or `podAnnotations`, set the same key.
 configurationProfiles: {}
 #  example:
 #    enabled: false
@@ -108,6 +114,8 @@ configurationProfiles: {}
 #    httpsOrigins:
 #      - FEATURE_PUBLIC_ORIGIN
 #    serviceAccountIssuerDiscovery: false
+#    podAnnotations:
+#      checksum/example-key: "{{ .Values.exampleKeyVersion }}"
 #    secretFiles:
 #      - name: example-key
 #        secretName: example-operator-secret
@@ -121,10 +129,3 @@ otel:
   # -- OTEL environment name (used in resource attributes)
   env: "production"
 
-# -- Gateway API HTTPRoute configuration (created when global Gateway API is enabled)
-gatewayApi:
-  route: {}
-
-# -- Gateway API HTTPRoute for OIDC provider (created when global Gateway API is enabled)
-gatewayApiOidc:
-  route: {}

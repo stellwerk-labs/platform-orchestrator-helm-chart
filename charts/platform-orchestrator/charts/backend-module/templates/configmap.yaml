@@ -26,20 +26,27 @@ data:
   {{- with .Values.config }}
   {{- toYaml . | nindent 2 }}
   {{- end }}
-  {{- range $profileName, $profile := .Values.configurationProfiles }}
-  {{- if $profile.enabled }}
+  {{- range $profileName := include "backend-module.enabledProfiles" . | fromJsonArray }}
+  {{- $profile := index $.Values.configurationProfiles $profileName }}
+  {{- /* A setting may be a template, for example an origin built from the API hostname. */}}
+  {{- $config := dict }}
+  {{- range $key, $value := $profile.config }}
+  {{- if kindIs "string" $value }}
+  {{- $value = tpl $value $ }}
+  {{- end }}
+  {{- $_ := set $config $key $value }}
+  {{- end }}
   {{- range $key := $profile.requiredConfig }}
-  {{- $value := required (printf "configurationProfiles.%s.config.%s is required" $profileName $key) (index $profile.config $key) }}
+  {{- $value := required (printf "configurationProfiles.%s.config.%s is required" $profileName $key) (index $config $key) }}
   {{- end }}
   {{- range $key := $profile.httpsOrigins }}
-  {{- $value := required (printf "configurationProfiles.%s.config.%s is required" $profileName $key) (index $profile.config $key) }}
+  {{- $value := required (printf "configurationProfiles.%s.config.%s is required" $profileName $key) (index $config $key) }}
   {{- if not (regexMatch "^https://[^/?#]+/?$" $value) }}
   {{- fail (printf "configurationProfiles.%s.config.%s must be an HTTPS origin" $profileName $key) }}
   {{- end }}
   {{- end }}
-  {{- with $profile.config }}
+  {{- with $config }}
   {{- toYaml . | nindent 2 }}
-  {{- end }}
   {{- end }}
   {{- end }}
   {{- with .Values.global.config }}
