@@ -10,8 +10,6 @@ installOpenTelemetry: true
 
 installVault: true
 
-autoInitVault: false
-
 initialOrgId: ""
 
 gatewayclassValues: {}

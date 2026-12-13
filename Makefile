@@ -59,7 +59,7 @@ template: helmfile-check
 
 deploy: helmfile-check
 	$(HELMFILE) deps
-	$(HELMFILE) sync
+	HELMFILE="$(HELMFILE)" scripts/helmfile-sync.sh sync
 
 destroy: helmfile-check
 	$(HELMFILE) destroy
@@ -74,7 +74,7 @@ check-context:
 
 deploy-local: check-context helmfile-check
 	$(HELMFILE) deps
-	$(HELMFILE) -e local sync
+	HELMFILE="$(HELMFILE)" scripts/helmfile-sync.sh -e local sync
 
 destroy-local: check-context helmfile-check
 	$(HELMFILE) destroy -e local sync

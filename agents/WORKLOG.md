@@ -30,3 +30,67 @@ Updated 4 qualified public component pins in 5 locations and regenerated the REA
 ## 2026-11-14: Final local source
 
 Prepared the final Data Plane `4.4.0` pin from the published index `cdab42c0f86ec742a8298e4e776c82c170eae4fff1df4cc6011e04165a3b4903`. Its independent original consumer remains a publication hold. Release notes now describe the pinned component set and link the Runner’s existing, version-scoped vendor security disposition. Documentation generation, Helm `4.3.0` lint, release-note Markdown lint and whitespace checks passed. Commit locally for exact source/package comparison; public source, tag, chart and deployment remain held for the required artifact qualifications.
+
+
+## 2026-12-02: Chart release candidate for native agents (local, unpublished)
+
+Built the native agent path on `feat/pipelines-rc-chart-20261202` from `v0.12.4`, following the chart RC design: route table in `files/api-routes.yaml` (refactor proven render-identical against `v0.12.4`), hand-over, pipeline and job Runner routes, route values refused, tpl on profile fields, a chart CA for self-signed installations, Data Plane trust of that CA, the runner gateway's Data Plane authority, a generated pipeline signing key, admission on by default with IAM's admission principal, install notes, gateway header hygiene and an OpenAPI route coverage test. Release pins, `Chart.yaml`, release notes and the local kind DNS step are left to the release cut. Every new branch has default, override and refusal tests; each new assertion was proven by a mutation. See DECISIONS.md and LEARNINGS.md.
+
+
+## 2026-12-03: Chart release candidate, review fix round (local, unpublished)
+
+Acted on an independent clean-code review: routes attach to the Gateways under any release name; the Data Plane trusts the chart CA's own Secret (no upgrade race; CA now `<issuerRef.name>-ca`) and keeps the image's certificate directory; the admission guard moved to `templates/validate.yaml` and refuses half-enabled admission, any spelling of the API host and an API gateway without HTTPS; profile pod annotations are one map with named owners; the route coverage test also checks every rule reaches an operation; path snapshots come from the Control Plane integration commit and the newer Data Plane commit, one source each. Docs wording fixed. See DECISIONS.md and LEARNINGS.md.
+
+
+## 2026-12-03: Header hygiene in the routes, kind gateway DNS, first cluster rehearsal (local, unpublished)
+
+- `a60dfa8` moves header hygiene from one ClientTrafficPolicy per Gateway into every rule of the routes to the Control Plane, the Data Plane (with OIDC), IAM and the runner gateway, through one helper (`platform-orchestrator.routeRule`). Rendered output differs from the parent only by the appended filter and the two policies that are gone. Each new assertion of `gateway-header-hygiene-contract_test.sh` was proven by a mutation (8).
+- `f8f53d6` is design commit 11: `scripts/kind-gateway-dns.sh` adds one CoreDNS rewrite per Gateway listener hostname to the Envoy Service in front of that Gateway; helmfile runs it after the chart where `kindGatewayDNS` is set (envs/local). Its contract test was proven by 11 mutations.
+- `935741e` follows a review: the DNS script names the Gateway without an Envoy Service, and the test's check that only envs/local sets the flag can fail now (a negated command never trips `set -e`).
+- `d0f6864` corrects the docs: Console Administration tabs (Maintenance, Job Runners), maintenance off before the plan-only check (the Data Plane refuses Deployments during maintenance; a plan asks Core for no admission), and the plugin CA rule of Control Plane 4.2.0-rc.3.
+- The cluster rehearsal (`release cluster-rehearse` in stellwerk-release, `examples/cluster-rehearsal-20261203.toml`) installs this chart on kind and checks the 11 points of the chart report; logs under `release-state/logs/cluster-rehearsal-20261203/`.
+- Checks: the 25 contract steps of `lint-test.yaml` and `ct lint --all` green at every commit, with `LC_ALL=C PYTHONDONTWRITEBYTECODE=1`.
+
+
+## 2026-12-03: IAM admin routes, HTTPS-only gateways (local, unpublished)
+
+- `464a1ab` routes IAM's admin operations to IAM: its rule matches exactly the five operations below `/admin/orgs/<org>/` from IAM's OpenAPI snapshot and rewrites through an Envoy Gateway HTTPRouteFilter; Core keeps the `/admin/orgs` prefix. A probe on kind showed the expression outranking the prefix on Envoy Gateway v1.6.1 and v1.9.3, with no RouteRulesOverlap condition. 11 mutations.
+- `669bd73` serves the gateways over HTTPS only when TLS is on: routes attach to `https`, each Gateway's `http` listener carries one 308 redirect. New `gateway-https-redirect-contract_test.sh`, 10 mutations. Docs: README, guide, release notes.
+- Checks: 26 contract steps and `ct lint --all` green. The cluster rehearsal on the final candidate set checks both live.
+
+
+## 2026-12-04: Final RC maintenance documentation
+
+2026-12-04: Added docs/maintenance-levels.md and linked it from docs/agent-runners.md. The procedure explicitly says prepared for final RC, distinguishes the first upgrade, documents pending journal recovery and compatible restore limits. make lint passed for all 5 charts; no chart payload or dependency changes. Fresh documentation review pending with the public docs slice.
+
+Fresh final documentation review approved the corrected UI labels and explicit first-upgrade precondition. All 5 charts passed make lint; diff check clean. No chart payload change.
+
+
+## 2026-12-04: Local integration of the published preceding chart RC
+
+- Signed merge `02414371be0bd445add4a369fcab64b6b408409b` integrates preceding chart source `94d3387f364668989f0f0c2e33395cb5a19f6c9f` into the final-maintenance documentation branch without rewriting either history. The public signed tag object `2eafad12a92fdeb57519a005cf8e9bb927e3cb90` (`v0.13.0-rc.1`) matches the local object and resolves to that source. No publication or protected train/fixture mutation occurred.
+- `make lint` passed for all 5 charts; all 26 exact CI contract entrypoints passed. `LC_ALL=en_US.UTF-8 make docs` reproduced the committed documentation with zero drift. The initial `C.UTF-8` drift was independently checked as 14 unchanged table rows reordered. Local Helm was `4.3.2`, while CI pins `4.3.0`; helm-docs was `1.14.2`, chart-testing `3.15.0`, and the existing system Python/PyYAML ran the Python contracts.
+- Both old/new renders contained 71 resources. With the same frozen source-image overrides, differences were exactly 21 chart labels, 21 application labels and the NATS bootstrap Job's version/spec-derived name; its raw spec was identical. Default renders additionally changed exactly 6 image references and the independently verified Data Plane ConfigMap checksum. Only 16 explicitly named generated Secret fields were excluded, with the admission token hash and generated annotation state checked separately.
+- Fresh planning and green reviews passed (5 concepts). Evidence, signatures, source archives, manifests and comparison scripts are recorded in the coordinator campaign's `chart-integration/INTEGRATION-RECEIPT.json`. See `DECISIONS.md` and `LEARNINGS.md` for the source/evidence boundary and reproducibility details. The coordinator's earlier `44/44` source-cluster and `11/11` source-CLI setup/domain checks remain bound to frozen chart `c4302cb` and their recorded source images/fixtures. This integration does not rerun them or qualify public chart/image artifacts.
+
+## 2026-12-04: Console and Keycloak Gateway attachments
+
+- Moved the Console and Keycloak HTTPRoute templates into the parent chart and attached them using the parent fullname. The render contract covers release and chart overrides, child identity and labels, Console values and CSP, listener combinations, and disabled resources. Against `fccc7ae` it reproduces the missing Console route on the nonstandard release's Gateway.
+- All 26 CI contract entrypoints, `make lint`, `make template` and `make docs` passed. The existing qualification covers Envoy Gateway `v1.9.3`. On `v1.6.1` the 308 route is rejected and plain HTTP stays closed. Intermediate versions and ACME HTTP-01 issuance await separate checks. See `DECISIONS.md` and `LEARNINGS.md`.
+
+## 2026-12-04: Local OpenTelemetry webhook readiness
+
+- Replaced the Vault-coupled Operator `postsync` with a Collector `presync` in default and local environments. Removed the old `autoInitVault` state values, whose sole reader was the readiness check. The Operator dependencies and pinned versions are unchanged.
+- A disposable Kubernetes `v1.37.0` cluster ran cert-manager `v1.19.2` and Operator chart `0.105.0`. The probe exited immediately on admission denial, insufficient RBAC and API connection failure. It recovered in 18 seconds after an outage, required actual webhook mutation after admission registration, and stopped an unavailable call in 104 seconds. Helmfile server dry-runs used the CLI context and environment context against a decoy current context.
+- No Collector namespace or probe persisted. Removed the fixture and its kubeconfigs. A global Helmfile `--namespace` override fails dependency resolution on both source revisions. Evidence is in the coordinator campaign's `takeover/chart-maintenance/` directory. See `DECISIONS.md` and `LEARNINGS.md`.
+
+- The first-green review showed that `helmfile --kubeconfig` could select a different cluster from the hook. Updated both Make deploy targets and the direct deployment entry point. The real Helmfile loopback fixture verifies repeated and empty kubeconfig options, relative inherited files, blocked Helm overrides, and read-only template behavior.
+- Replaced the Bash probe with a Python 3 standard-library process deadline. The loopback test uses real kubectl and a stalled exec credential helper with a descendant. It verifies the 15-second process limit and cleanup on TERM and INT after kubectl exits. All 26 CI chart contracts, Make lint/template/docs and ShellCheck passed. The earlier real Operator admission evidence remains bound to `f22f198`.
+- Closed the remaining target cases against real Helmfile and kubectl. An inaccessible explicit kubeconfig fails before Helmfile starts. A kuberc `create` override cannot redirect the probe. The loopback tests verify that `DenyAll` and a nonmatching `Allowlist` deny plugin execution and a matching allowlist entry permits it.
+- Added the native alpha kuberc reader for kubectl `1.35`. The real target and credential policy contracts pass on `1.35.0` and `1.37.2`. A checksum-verified `1.34.0` refused active preferences before its API request and reached the configured loopback server without active preferences.
+
+## 2026-12-04: ACME HTTP-01 and the API gateway
+
+- Envoy Gateway `v1.9.3` and `v1.8.0`, cert-manager `v1.19.2`, Pebble `2.8.0` and kind Kubernetes `v1.35.0` (arm64) issued the Console and Keycloak certificates from the chart's HTTP-01 listeners. Verified the served leaf against each chart TLS Secret and the Pebble CA. Unmatched HTTP requests kept the path and query on `308` before and after the solve.
+- The API solver route attached successfully and inherited the default IAM policy. Its unauthenticated request returned `401` while its Certificate stayed pending. Verified the same status from the actual IAM HTTP handler separately. Updated the chart and release notes to explain the limit and corrected the Console and Keycloak solver example. See `DECISIONS.md` and `LEARNINGS.md`.
+- `make lint`, repeatable `make docs`, the issuer contracts and the redirect contract passed. Parsed values, full default and fixture renders, and the 20 live routing and Certificate objects match the pre-documentation source. The render comparison masks only the known generated Secret fields.

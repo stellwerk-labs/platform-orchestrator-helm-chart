@@ -2,15 +2,11 @@
 
 set -e
 
-# Read self-signed certificates from the cluster
-kubectl get secret api-platform-orchestrator-cert -n platform-orchestrator -o jsonpath='{.data.tls\.crt}' | base64 -d > api-ca.crt
-kubectl get secret console-platform-orchestrator-cert -n platform-orchestrator -o jsonpath='{.data.tls\.crt}' | base64 -d > console-ca.crt
-kubectl get secret keycloak-platform-orchestrator-cert -n platform-orchestrator -o jsonpath='{.data.tls\.crt}' | base64 -d > keycloak-ca.crt
+# The chart's CA issues the api, console and keycloak certificates; read it from the cluster
+kubectl get secret api-platform-orchestrator-cert -n platform-orchestrator -o jsonpath='{.data.ca\.crt}' | base64 -d > platform-orchestrator-ca.crt
 
-# Add certificates to the Keychain to trust them (needs root password)
-sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain console-ca.crt
-sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain api-ca.crt
-sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain keycloak-ca.crt
+# Add the CA to the Keychain to trust it (needs root password)
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain platform-orchestrator-ca.crt
 
-# Remove cert files
-rm -f api-ca.crt console-ca.crt keycloak-ca.crt
+# Remove cert file
+rm -f platform-orchestrator-ca.crt
