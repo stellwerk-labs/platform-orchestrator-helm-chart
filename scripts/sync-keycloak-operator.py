@@ -6,9 +6,9 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_COMMIT = '81948d26747a61e5348f0f3c832d017b36a9cb1c'
+SOURCE_COMMIT = '03a7f6fa1662f364e6d420a7cedb5405fef2f8c8'
 FILES = {
-    'kubernetes.yml': '2b95907f094e7a274647ba2db22bcc2f9397e33836768990dc4e4b39437e2cba',
+    'kubernetes.yml': '53c3055851640bf9db916fa44ad0d89c59f45515d8a432b82be515ad81d6dbb9',
     'keycloaks.k8s.keycloak.org-v1.yml': '20c51247cb6cbc6158098caabeaf6b429dc8c016e35829f5ddd9c468b7582667',
     'keycloakrealmimports.k8s.keycloak.org-v1.yml': '8d552e1864d78117a07e535479ddb36e16a42b2695726c875f44828e1323edd4',
     'keycloakoidcclients.k8s.keycloak.org-v1.yml': '15d9199822d1918438bd1d093eee3ec8406e7f9d0837c4527fd6da99c63b058a',
@@ -18,9 +18,9 @@ FILES = {
 
 def transform_operator(text):
     replacements = {
-        'value: quay.io/keycloak/keycloak:26.8.1': (
+        'value: quay.io/keycloak/keycloak:26.8.4': (
             'value: {{ .Values.keycloakImage.repository }}:{{ .Values.keycloakImage.tag }}', 2),
-        'image: quay.io/keycloak/keycloak-operator:26.8.1': (
+        'image: quay.io/keycloak/keycloak-operator:26.8.4': (
             'image: {{ .Values.image.repository }}:{{ .Values.image.tag }}', 1),
         'value: JOSDK_WATCH_CURRENT': ('value: JOSDK_ALL_NAMESPACES', 4),
     }
@@ -65,7 +65,7 @@ def main():
                 raise ValueError(f'vendored manifest drift: {name}')
         else:
             target.write_bytes(generated)
-    print(f'Keycloak26.8.1 manifests verified at upstream {SOURCE_COMMIT}.')
+    print(f'Keycloak 26.8.4 manifests verified at upstream {SOURCE_COMMIT}.')
 
 
 if __name__ == '__main__':
