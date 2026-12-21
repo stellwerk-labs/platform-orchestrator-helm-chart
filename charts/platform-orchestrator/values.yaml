@@ -29,7 +29,7 @@ control-plane:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-cp`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-cp
     # -- Image tag
-    tag: v5.0.1@sha256:9b493c25159d31f98a325843de17031b6d2895a54dd3ddfb74a340182e494079
+    tag: v5.0.2@sha256:a1e23752ca3c3d10842b0502bb77085c278a44ba3711b96e94c50373dced97c0
 
   # -- Configuration environment variables (injected via ConfigMap)
   config:

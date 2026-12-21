@@ -1,8 +1,8 @@
 # Security maintenance
 
-Unreleased. The application image pins still identify the existing public
-releases. Before publishing this chart, replace them with the qualified public
-security releases. Private WX1 qualification uses separate image overrides.
+Chart 0.13.1 pins Control Plane 5.0.2 and Keycloak 26.8.4 by image index
+digest. See the [release notes](releases/v0.13.1.md) for the upgrade order and
+the image overrides to check before a chart downgrade.
 
 The Keycloak server, Operator and both Operator server defaults use 26.8.4,
 pinned by image index digest.

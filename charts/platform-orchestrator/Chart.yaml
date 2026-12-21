@@ -3,7 +3,7 @@ name: platform-orchestrator
 description: Platform Orchestrator
 type: application
 version: 0.13.1
-appVersion: "5.0.1"
+appVersion: "5.0.2"
 
 annotations:
   org.opencontainers.image.source: https://github.com/stellwerk-labs/platform-orchestrator-helm-chart
