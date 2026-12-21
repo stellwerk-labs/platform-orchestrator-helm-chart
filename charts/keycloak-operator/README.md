@@ -7,9 +7,9 @@ Keycloak Operator
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | image.repository | string | `"quay.io/keycloak/keycloak-operator"` |  |
-| image.tag | string | `"26.8.1@sha256:2f80ad73eaddbf2420e0b235cfe72ec568d053823f1ef4e3ff80b73d0984a0bc"` |  |
+| image.tag | string | `"26.8.4@sha256:17d3de5aec1e6620717fd9db55c73bc61b8650a8c8586f53de2bfecb9ff95df6"` |  |
 | keycloakImage.repository | string | `"quay.io/keycloak/keycloak"` |  |
-| keycloakImage.tag | string | `"26.8.1@sha256:79c623a22abacf3fe6c00a5fb30f5b7843d717b234033b80995891c06116d244"` |  |
+| keycloakImage.tag | string | `"26.8.4@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504"` |  |
 
 ## Upgrading
 

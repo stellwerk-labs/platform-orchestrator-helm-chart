@@ -19,6 +19,6 @@ dependencies:
   version: 2.14.0
 - name: keycloak
   repository: ""
-  version: 0.1.1
-digest: sha256:97c01646121d13608985f511fcd20f79008984e5b0dc9b1c4072be5c7056a176
-generated: "2026-10-26T12:05:28.795162+01:00"
+  version: 0.1.2
+digest: sha256:26bdfd54a3c6f03b7012fa59569fdcc86e03f4e7e22481cdcd7a6e4e7360d541
+generated: "2026-12-21T22:15:33.65769117+01:00"

@@ -2,9 +2,9 @@
 
 {{ template "chart.description" . }}
 
-Chart `0.13.0` pins Control Plane `5.0.1`, Data Plane `5.0.1`, IAM `2.9.1`,
-Runner `3.4.1` and Console `1.8.0`. See the
-[release notes](../../docs/releases/v0.13.0.md) for migration and upgrade steps.
+Chart `0.13.1` pins Control Plane `5.0.2`, Data Plane `5.0.1`, IAM `2.9.1`,
+Runner `3.4.1`, Console `1.8.0` and Keycloak `26.8.4`. See the
+[release notes](../../docs/releases/v0.13.1.md) for upgrade and rollback steps.
 Provider retirement requires explicit activation. See the
 [activation guide](../../docs/provider-retirement.md).
 
@@ -86,7 +86,7 @@ issuer keys and signed documents, never the signing key. Expiry and revocation
 stop new work while preserving previously activated read and recovery access
 under the existing permissions.
 
-With the plugin host on (`nativePluginGateway`), Control Plane 5.0.1 uses
+With the plugin host on (`nativePluginGateway`), Control Plane uses
 `PLUGIN_CA_FILE` as the sole trust bundle for plugin backend connections.
 Set it to `plugin-ca.pem` in the Secret for the profile's `native-plugin-ca`
 entry.

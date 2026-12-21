@@ -2,9 +2,9 @@
 
 Platform Orchestrator
 
-Chart `0.13.0` pins Control Plane `5.0.1`, Data Plane `5.0.1`, IAM `2.9.1`,
-Runner `3.4.1` and Console `1.8.0`. See the
-[release notes](../../docs/releases/v0.13.0.md) for migration and upgrade steps.
+Chart `0.13.1` pins Control Plane `5.0.2`, Data Plane `5.0.1`, IAM `2.9.1`,
+Runner `3.4.1`, Console `1.8.0` and Keycloak `26.8.4`. See the
+[release notes](../../docs/releases/v0.13.1.md) for upgrade and rollback steps.
 Provider retirement requires explicit activation. See the
 [activation guide](../../docs/provider-retirement.md).
 
@@ -86,7 +86,7 @@ issuer keys and signed documents, never the signing key. Expiry and revocation
 stop new work while preserving previously activated read and recovery access
 under the existing permissions.
 
-With the plugin host on (`nativePluginGateway`), Control Plane 5.0.1 uses
+With the plugin host on (`nativePluginGateway`), Control Plane uses
 `PLUGIN_CA_FILE` as the sole trust bundle for plugin backend connections.
 Set it to `plugin-ca.pem` in the Secret for the profile's `native-plugin-ca`
 entry.
@@ -322,7 +322,7 @@ gateway URL with it.
 | console.service.port | int | `9000` | Service port |
 | console.service.type | string | `"ClusterIP"` | Service type |
 | console.tolerations | list | `[]` | Pod tolerations |
-| control-plane | object | `{"config":{"DATABASE_HOST":"platform-orchestrator-cnpg-databases","DATABASE_NAME":"orchestrator-controlplane","DATABASE_PORT":"5432","DATABASE_SSLMODE":"disable","NATS_URL":"nats://platform-orchestrator-nats:4222","OTEL_EXPORTER_OTLP_ENDPOINT":"http://otel-agent-collector.opentelemetry.svc.cluster.local:4317","PROVIDER_RETIREMENT_ENABLED":"false","VAULT_AUTH":"kubernetes:platform-orchestrator-control-plane:platform-orchestrator","VAULT_ROLE":"orchestrator-control-plane"},"configurationProfiles":{"deploymentAdmission":{"config":{"DEPLOYMENT_ADMISSION_IDENTITY":"00000000-0000-7200-8000-000000000001"},"enabled":true,"requiredConfig":["DEPLOYMENT_ADMISSION_IDENTITY"]},"nativePluginEntitlements":{"config":{"PLUGIN_ENTITLEMENT_MODE":"production","PLUGIN_ENTITLEMENT_TRUST_FILE":"/etc/stellwerk/entitlements/trust.json"},"enabled":false,"secretFiles":[{"key":"trust.json","mountPath":"/etc/stellwerk/entitlements/trust.json","name":"native-plugin-entitlement-trust","secretName":""}]},"nativePluginGateway":{"config":{"PLUGIN_CA_FILE":"/var/run/secrets/stellwerk/plugins/plugin-ca.pem","PLUGIN_DATA_PLANE_INTERNAL_HTTP":"false","PLUGIN_DEVELOPMENT_HTTP":"false","PLUGIN_HOST_ENABLED":"true","PLUGIN_ISSUER":"stellwerk-control-plane","PLUGIN_SIGNING_KEY_FILE":"/var/run/secrets/stellwerk/plugins/signing-key.pem"},"enabled":false,"secretFiles":[{"key":"signing-key.pem","mountPath":"/var/run/secrets/stellwerk/plugins/signing-key.pem","name":"native-plugin-signing-key","secretName":""},{"key":"plugin-ca.pem","mountPath":"/var/run/secrets/stellwerk/plugins/plugin-ca.pem","name":"native-plugin-ca","secretName":""}]}},"env":[{"name":"DATABASE_PASSWORD","valueFrom":{"secretKeyRef":{"key":"password","name":"controlplane-db-secret"}}},{"name":"DATABASE_USER","valueFrom":{"secretKeyRef":{"key":"username","name":"controlplane-db-secret"}}},{"name":"NATS_TOKEN","valueFrom":{"secretKeyRef":{"key":"natsAuthToken","name":"platform-orchestrator-secrets"}}}],"image":{"repository":"ghcr.io/stellwerk-labs/platform-orchestrator-cp","tag":"v5.0.1@sha256:9b493c25159d31f98a325843de17031b6d2895a54dd3ddfb74a340182e494079"},"serviceAccount":{"allowCreateToken":true},"strategy":{"type":"Recreate"}}` | --------------------------------------------------------------------------- The control plane manages organizations, projects, environments, modules, and runners. It is deployed as a backend-module subchart. |
+| control-plane | object | `{"config":{"DATABASE_HOST":"platform-orchestrator-cnpg-databases","DATABASE_NAME":"orchestrator-controlplane","DATABASE_PORT":"5432","DATABASE_SSLMODE":"disable","NATS_URL":"nats://platform-orchestrator-nats:4222","OTEL_EXPORTER_OTLP_ENDPOINT":"http://otel-agent-collector.opentelemetry.svc.cluster.local:4317","PROVIDER_RETIREMENT_ENABLED":"false","VAULT_AUTH":"kubernetes:platform-orchestrator-control-plane:platform-orchestrator","VAULT_ROLE":"orchestrator-control-plane"},"configurationProfiles":{"deploymentAdmission":{"config":{"DEPLOYMENT_ADMISSION_IDENTITY":"00000000-0000-7200-8000-000000000001"},"enabled":true,"requiredConfig":["DEPLOYMENT_ADMISSION_IDENTITY"]},"nativePluginEntitlements":{"config":{"PLUGIN_ENTITLEMENT_MODE":"production","PLUGIN_ENTITLEMENT_TRUST_FILE":"/etc/stellwerk/entitlements/trust.json"},"enabled":false,"secretFiles":[{"key":"trust.json","mountPath":"/etc/stellwerk/entitlements/trust.json","name":"native-plugin-entitlement-trust","secretName":""}]},"nativePluginGateway":{"config":{"PLUGIN_CA_FILE":"/var/run/secrets/stellwerk/plugins/plugin-ca.pem","PLUGIN_DATA_PLANE_INTERNAL_HTTP":"false","PLUGIN_DEVELOPMENT_HTTP":"false","PLUGIN_HOST_ENABLED":"true","PLUGIN_ISSUER":"stellwerk-control-plane","PLUGIN_SIGNING_KEY_FILE":"/var/run/secrets/stellwerk/plugins/signing-key.pem"},"enabled":false,"secretFiles":[{"key":"signing-key.pem","mountPath":"/var/run/secrets/stellwerk/plugins/signing-key.pem","name":"native-plugin-signing-key","secretName":""},{"key":"plugin-ca.pem","mountPath":"/var/run/secrets/stellwerk/plugins/plugin-ca.pem","name":"native-plugin-ca","secretName":""}]}},"env":[{"name":"DATABASE_PASSWORD","valueFrom":{"secretKeyRef":{"key":"password","name":"controlplane-db-secret"}}},{"name":"DATABASE_USER","valueFrom":{"secretKeyRef":{"key":"username","name":"controlplane-db-secret"}}},{"name":"NATS_TOKEN","valueFrom":{"secretKeyRef":{"key":"natsAuthToken","name":"platform-orchestrator-secrets"}}}],"image":{"repository":"ghcr.io/stellwerk-labs/platform-orchestrator-cp","tag":"v5.0.2@sha256:a1e23752ca3c3d10842b0502bb77085c278a44ba3711b96e94c50373dced97c0"},"serviceAccount":{"allowCreateToken":true},"strategy":{"type":"Recreate"}}` | --------------------------------------------------------------------------- The control plane manages organizations, projects, environments, modules, and runners. It is deployed as a backend-module subchart. |
 | control-plane.affinity | object | `{}` | Pod affinity rules |
 | control-plane.config | object | `{"DATABASE_HOST":"platform-orchestrator-cnpg-databases","DATABASE_NAME":"orchestrator-controlplane","DATABASE_PORT":"5432","DATABASE_SSLMODE":"disable","NATS_URL":"nats://platform-orchestrator-nats:4222","OTEL_EXPORTER_OTLP_ENDPOINT":"http://otel-agent-collector.opentelemetry.svc.cluster.local:4317","PROVIDER_RETIREMENT_ENABLED":"false","VAULT_AUTH":"kubernetes:platform-orchestrator-control-plane:platform-orchestrator","VAULT_ROLE":"orchestrator-control-plane"}` | Configuration environment variables (injected via ConfigMap) |
 | control-plane.config.DATABASE_HOST | string | `"platform-orchestrator-cnpg-databases"` | PostgreSQL host (should match the CNPG cluster service name) |
@@ -340,10 +340,10 @@ gateway URL with it.
 | control-plane.configurationProfiles.nativePluginGateway | object | `{"config":{"PLUGIN_CA_FILE":"/var/run/secrets/stellwerk/plugins/plugin-ca.pem","PLUGIN_DATA_PLANE_INTERNAL_HTTP":"false","PLUGIN_DEVELOPMENT_HTTP":"false","PLUGIN_HOST_ENABLED":"true","PLUGIN_ISSUER":"stellwerk-control-plane","PLUGIN_SIGNING_KEY_FILE":"/var/run/secrets/stellwerk/plugins/signing-key.pem"},"enabled":false,"secretFiles":[{"key":"signing-key.pem","mountPath":"/var/run/secrets/stellwerk/plugins/signing-key.pem","name":"native-plugin-signing-key","secretName":""},{"key":"plugin-ca.pem","mountPath":"/var/run/secrets/stellwerk/plugins/plugin-ca.pem","name":"native-plugin-ca","secretName":""}]}` | Native plugin gateway configuration. The signing key remains private to Core; plugin runtimes receive only its public key. |
 | control-plane.env | list | `[{"name":"DATABASE_PASSWORD","valueFrom":{"secretKeyRef":{"key":"password","name":"controlplane-db-secret"}}},{"name":"DATABASE_USER","valueFrom":{"secretKeyRef":{"key":"username","name":"controlplane-db-secret"}}},{"name":"NATS_TOKEN","valueFrom":{"secretKeyRef":{"key":"natsAuthToken","name":"platform-orchestrator-secrets"}}}]` | Additional environment variables (injected directly into the pod spec) Typically used for secret references |
 | control-plane.envFromSecrets | list | `[]` | Names of secrets to load as environment variables via envFrom |
-| control-plane.image | object | `{"repository":"ghcr.io/stellwerk-labs/platform-orchestrator-cp","tag":"v5.0.1@sha256:9b493c25159d31f98a325843de17031b6d2895a54dd3ddfb74a340182e494079"}` | Container image for the control plane |
+| control-plane.image | object | `{"repository":"ghcr.io/stellwerk-labs/platform-orchestrator-cp","tag":"v5.0.2@sha256:a1e23752ca3c3d10842b0502bb77085c278a44ba3711b96e94c50373dced97c0"}` | Container image for the control plane |
 | control-plane.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | control-plane.image.repository | string | `"ghcr.io/stellwerk-labs/platform-orchestrator-cp"` | Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-cp` |
-| control-plane.image.tag | string | `"v5.0.1@sha256:9b493c25159d31f98a325843de17031b6d2895a54dd3ddfb74a340182e494079"` | Image tag |
+| control-plane.image.tag | string | `"v5.0.2@sha256:a1e23752ca3c3d10842b0502bb77085c278a44ba3711b96e94c50373dced97c0"` | Image tag |
 | control-plane.nodeSelector | object | `{}` | Node selector constraints |
 | control-plane.otel | object | `{"enabled":false,"env":"production"}` | OpenTelemetry configuration |
 | control-plane.otel.enabled | bool | `false` | Enable OpenTelemetry instrumentation |
@@ -558,9 +558,9 @@ gateway URL with it.
 | keycloak.hostname | object | `{"admin":"","hostname":""}` | Hostname configuration |
 | keycloak.hostname.admin | string | `""` | Admin console hostname (defaults to the public hostname) |
 | keycloak.hostname.hostname | string | `""` | Public hostname for Keycloak (auto-derived from gateway config if empty) |
-| keycloak.image | object | `{"repository":"quay.io/keycloak/keycloak","tag":"26.8.1@sha256:79c623a22abacf3fe6c00a5fb30f5b7843d717b234033b80995891c06116d244"}` | Container image configuration |
+| keycloak.image | object | `{"repository":"quay.io/keycloak/keycloak","tag":"26.8.4@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504"}` | Container image configuration |
 | keycloak.image.repository | string | `"quay.io/keycloak/keycloak"` | Image repository |
-| keycloak.image.tag | string | `"26.8.1@sha256:79c623a22abacf3fe6c00a5fb30f5b7843d717b234033b80995891c06116d244"` | Image tag |
+| keycloak.image.tag | string | `"26.8.4@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504"` | Image tag |
 | keycloak.instances | int | `1` | Number of Keycloak instances |
 | keycloak.resources | object | `{}` | CPU/memory resource requests and limits |
 | messagingBootstrap.enabled | bool | `true` | Provision immutable JetStream streams and the encrypted runner-log object bucket. |
