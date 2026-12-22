@@ -187,6 +187,8 @@ data-plane:
     VAULT_AUTH: "kubernetes:platform-orchestrator-data-plane:platform-orchestrator"
     # -- Vault role for the data plane
     VAULT_ROLE: "orchestrator-data-plane"
+    # -- Path of the Vault Transit engine, without outer slashes. Existing ciphertext stays bound to its engine
+    VAULT_TRANSIT_MOUNT: transit
     # -- OpenTelemetry collector endpoint
     OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-agent-collector.opentelemetry.svc.cluster.local:4317"
     # -- NATS endpoint used for durable deployment and runner messages
@@ -662,6 +664,10 @@ global:
     IAM_URL: http://platform-orchestrator-iam:8080
     # -- Vault URL for secret management
     VAULT_URL: http://openbao.openbao:8200
+    # -- Path of the Vault auth method (type kubernetes or jwt), without outer slashes
+    VAULT_AUTH_MOUNT: kubernetes
+    # -- Path of the Vault KV v2 engine, without outer slashes. Existing secrets are not moved
+    VAULT_KV_MOUNT: secret
     # -- NATS endpoint shared by the control plane, data plane, and IAM service
     NATS_URL: nats://platform-orchestrator-nats:4222
 
