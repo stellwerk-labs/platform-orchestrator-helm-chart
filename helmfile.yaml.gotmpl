@@ -71,7 +71,7 @@ releases:
     namespace: openbao
     createNamespace: true
     chart: openbao/openbao
-    version: "0.18.0"
+    version: "0.30.9"
     installed: {{ .StateValues.installVault }}
     wait: true
     timeout: 300
@@ -80,6 +80,7 @@ releases:
     hooks:
       - events: ["postsync"]
         command: "bash"
+        showlogs: true
         args:
           - "scripts/openbao-setup.sh"
 

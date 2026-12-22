@@ -26,33 +26,31 @@ bexec_token_on() {
   kubectl exec "$pod" -n "$NAMESPACE" -- env BAO_TOKEN="$BAO_TOKEN" sh -c "$1"
 }
 
-wait_for_pod() {
-  local pod="$1"
-  echo "Waiting for $pod container to be ready..."
+# Waits until the status of a pod matches a jq filter. "bao status" exits with 2 while sealed.
+wait_for_status() {
+  local pod="$1" filter="$2"
+  echo "Waiting for $pod to report $filter..."
   local i=0
   while [ $i -lt 60 ]; do
-    PHASE=$(kubectl get pod "$pod" -n "$NAMESPACE" -o jsonpath='{.status.phase}' 2>/dev/null)
-    CONTAINER_STARTED=$(kubectl get pod "$pod" -n "$NAMESPACE" -o jsonpath='{.status.containerStatuses[?(@.name=="openbao")].started}' 2>/dev/null)
-    if [ "$PHASE" = "Running" ] && [ "$CONTAINER_STARTED" = "true" ]; then
-      echo "$pod container is running"
+    if bexec_on "$pod" "bao status -format=json || true" 2>/dev/null | jq -e "$filter" >/dev/null; then
       return 0
     fi
     sleep 3
     i=$((i + 1))
   done
-  echo "ERROR: Timed out waiting for $pod container"
+  echo "ERROR: Timed out waiting for $pod"
   return 1
 }
 
 # Wait for the leader pod first
-wait_for_pod "$LEADER_POD"
+wait_for_status "$LEADER_POD" 'has("sealed")'
 
 # Initialize on openbao-0 if needed
 if bexec_on "$LEADER_POD" "bao status -format=json 2>/dev/null || true" | jq -e '.initialized == true' >/dev/null 2>&1; then
   echo "OpenBao is already initialized"
 
   if [ ! -f "$KEYS_FILE" ]; then
-    echo "WARNING: OpenBao is initialized but $KEYS_FILE not found. Skipping unseal and configure."
+    echo "WARNING: OpenBao is initialized but $KEYS_FILE not found. Skipping unseal, restart and configure."
     echo "If openbao is sealed, you must unseal it manually."
     exit 0
   fi
@@ -88,11 +86,25 @@ unseal_pod "$LEADER_POD"
 OPENBAO_PODS=$(discover_openbao_pods)
 for pod in $OPENBAO_PODS; do
   [ "$pod" = "$LEADER_POD" ] && continue
-  wait_for_pod "$pod"
+  wait_for_status "$pod" .initialized
   unseal_pod "$pod"
 done
 
-# Configure openbao (runs against leader — replicated to followers via Raft)
+# The StatefulSet replaces only deleted pods. Restart those from an older revision, the active one last.
+UPDATE_REVISION=$(kubectl get statefulset openbao -n "$NAMESPACE" -o jsonpath='{.status.updateRevision}')
+OUTDATED_PODS=$(kubectl get pods -n "$NAMESPACE" \
+  -l "app.kubernetes.io/name=openbao,component=server,controller-revision-hash!=$UPDATE_REVISION" \
+  --sort-by='{.metadata.labels.openbao-active}' -o jsonpath='{.items[*].metadata.name}')
+for pod in $OUTDATED_PODS; do
+  echo "Restarting $pod..."
+  kubectl delete pod "$pod" -n "$NAMESPACE"
+  wait_for_status "$pod" 'has("sealed")'
+  unseal_pod "$pod"
+  kubectl wait --for=condition=Ready "pod/$pod" -n "$NAMESPACE" --timeout=120s
+done
+
+# Configure openbao (openbao-0 forwards writes to the active pod, which it may still have to learn)
+wait_for_status "$LEADER_POD" .leader_address
 echo "Configuring openbao..."
 
 if ! bexec_token_on "$LEADER_POD" "bao secrets list -format=json" | jq -e '."secret/"' >/dev/null 2>&1; then
