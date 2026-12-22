@@ -86,6 +86,7 @@ vaultValues:
   injector:
     enabled: false
   server:
+    podManagementPolicy: Parallel
     standalone:
       enabled: false
     dataStorage:
@@ -96,11 +97,3 @@ vaultValues:
       replicas: 1
       raft:
         enabled: true
-      config: |
-        ui = true
-
-        listener "tcp" {
-          tls_disable = 1
-          address = "[::]:8200"
-          cluster_address = "[::]:8201"
-        }

@@ -93,6 +93,9 @@ jobs:
       - name: Test the gateway hostnames inside the local kind cluster
         run: bash scripts/kind-gateway-dns_test.sh
 
+      - name: Test the OpenBao upgrade restart
+        run: bash scripts/openbao-setup_test.sh
+
       - name: Test offline plugin entitlement configuration
         run: bash scripts/plugin-entitlements-contract_test.sh
 

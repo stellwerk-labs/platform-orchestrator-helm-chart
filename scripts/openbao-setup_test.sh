@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The OpenBao StatefulSet replaces only deleted pods, and a restarted pod is
+# sealed. After an upgrade the setup script restarts and unseals each outdated
+# pod, the active one last.
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+root=$PWD
+
+# A cluster of two pods, openbao-0 active, both from an older revision.
+mkdir "$work/bin" "$work/sealed" "$work/outdated"
+touch "$work/log" "$work/outdated/openbao-0" "$work/outdated/openbao-1"
+echo '{"unseal_keys_b64": ["key"], "root_token": "token"}' >"$work/openbao-keys.json"
+cat >"$work/bin/kubectl" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  "get statefulset openbao "*) echo current ;;
+  "get pods "*'controller-revision-hash!=current'*'--sort-by={.metadata.labels.openbao-active}'*) ls -r outdated | xargs ;;
+  "get pods "*'controller-revision-hash!=current'*) ls outdated | xargs ;;
+  "get pods "*) echo openbao-0 openbao-1 ;;
+  "delete pod "*) echo "restart $3" >>log; rm "outdated/$3"; touch "sealed/$3" ;;
+  "wait "*) pod=${3#pod/}; test ! -e "sealed/$pod" ;;
+  "exec "*" bao operator unseal key") echo "unseal $2" >>log; rm "sealed/$2" ;;
+  "exec "*"bao status"*)
+    sealed=false; [ ! -e "sealed/$2" ] || sealed=true
+    echo "{\"initialized\": true, \"sealed\": $sealed, \"leader_address\": \"http://active\"}" ;;
+  "exec "*" list -format=json") echo '{"secret/": {}, "transit/": {}, "kubernetes/": {}}' ;;
+esac
+EOF
+chmod +x "$work/bin/kubectl"
+
+# The second run finds nothing to restart.
+for _ in 1 2; do
+  (cd "$work" && PATH="$work/bin:$PATH" bash "$root/scripts/openbao-setup.sh" >/dev/null)
+done
+diff -u - "$work/log" <<'EOF'
+restart openbao-1
+unseal openbao-1
+restart openbao-0
+unseal openbao-0
+EOF
+
+# Kubernetes refuses to change this field of an existing StatefulSet, and the
+# OpenBao chart's default differs from what the installations have.
+for environment in default local production; do
+  grep -qx '    podManagementPolicy: Parallel' "envs/$environment/state-values.yaml"
+done
