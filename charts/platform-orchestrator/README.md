@@ -223,7 +223,7 @@ there, as the guide shows.
 - Helm 3.14 or later
 - [cert-manager](https://cert-manager.io/) (for TLS certificates)
 - [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) and a gateway controller (e.g., Envoy Gateway).
-  Chart 0.13.0 is tested with Envoy Gateway v1.9.3. The HTTP to HTTPS redirect
+  Chart 0.14.0 is tested with Envoy Gateway v1.9.5. The HTTP to HTTPS redirect
   requires status 308 support. On v1.6.1, Envoy rejects the redirect route and
   returns 404 for unmatched plain HTTP requests. HTTPS routes still serve
   traffic. The historical v1.8.0 release also passed the redirect and Console
@@ -567,7 +567,7 @@ gateway URL with it.
 | keycloak.instances | int | `1` | Number of Keycloak instances |
 | keycloak.resources | object | `{}` | CPU/memory resource requests and limits |
 | messagingBootstrap.enabled | bool | `true` | Provision immutable JetStream streams and the encrypted runner-log object bucket. |
-| messagingBootstrap.image | string | `"natsio/nats-box:0.19.5"` |  |
+| messagingBootstrap.image | string | `"natsio/nats-box:0.20.2"` |  |
 | messagingBootstrap.maxBytes.deadLetters | string | `"536870912"` |  |
 | messagingBootstrap.maxBytes.events | string | `"1073741824"` |  |
 | messagingBootstrap.maxBytes.runnerBundles | string | `"3221225472"` |  |
@@ -575,7 +575,7 @@ gateway URL with it.
 | messagingBootstrap.maxBytes.runnerEvents | string | `"1073741824"` |  |
 | messagingBootstrap.maxBytes.runnerLogs | string | `"2147483648"` |  |
 | messagingBootstrap.replicas | int | `1` |  |
-| nats | object | `{"config":{"jetstream":{"enabled":true,"fileStore":{"enabled":true,"pvc":{"enabled":true,"size":"10Gi"}}},"merge":{"authorization":{"token":"<< $NATS_AUTH_TOKEN >>"}}},"container":{"env":{"NATS_AUTH_TOKEN":{"valueFrom":{"secretKeyRef":{"key":"natsAuthToken","name":"platform-orchestrator-secrets"}}}},"image":{"digest":"sha256:127c5ccbc538a93f53ebb19461dc193130df386c2d6dab8199661a28a30d85bd","repository":"nats","tag":"2.14.9-alpine"},"resources":{"limits":{"cpu":"1","memory":"1Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}},"enabled":true}` | Official NATS subchart. Disable it when using an external NATS service. |
+| nats | object | `{"config":{"jetstream":{"enabled":true,"fileStore":{"enabled":true,"pvc":{"enabled":true,"size":"10Gi"}}},"merge":{"authorization":{"token":"<< $NATS_AUTH_TOKEN >>"}}},"container":{"env":{"NATS_AUTH_TOKEN":{"valueFrom":{"secretKeyRef":{"key":"natsAuthToken","name":"platform-orchestrator-secrets"}}}},"image":{"digest":"sha256:072b45f71237871f0e79137aadfcf3bec7b43dec8419f8aa3318f54f9b78c055","repository":"nats","tag":"2.14.11-alpine"},"resources":{"limits":{"cpu":"1","memory":"1Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}},"enabled":true}` | Official NATS subchart. Disable it when using an external NATS service. |
 | nats.container.image.repository | string | `"nats"` | Official NATS server image, pinned to the supported 2.14 patch. |
 | runnerGateway | object | `{"enabled":true,"image":{"pullPolicy":"IfNotPresent","repository":"ghcr.io/stellwerk-labs/platform-orchestrator-runner","tag":"v3.4.1@sha256:39995d669098675e9bf3a9f2fdba68e15719ebe95b4b64baa1ca769847891791"},"replicaCount":2,"resources":{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"50m","memory":"64Mi"}},"service":{"port":8080}}` | --------------------------------------------------------------------------- The gateway is the only runner-facing component. It translates the public HTTPS protocol into the internal JetStream streams and object stores. |
 

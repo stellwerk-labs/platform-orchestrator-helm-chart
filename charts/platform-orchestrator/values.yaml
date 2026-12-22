@@ -555,8 +555,8 @@ nats:
     image:
       # -- Official NATS server image, pinned to the supported 2.14 patch.
       repository: nats
-      tag: 2.14.9-alpine
-      digest: sha256:127c5ccbc538a93f53ebb19461dc193130df386c2d6dab8199661a28a30d85bd
+      tag: 2.14.11-alpine
+      digest: sha256:072b45f71237871f0e79137aadfcf3bec7b43dec8419f8aa3318f54f9b78c055
     env:
       NATS_AUTH_TOKEN:
         valueFrom:
@@ -574,7 +574,7 @@ nats:
 messagingBootstrap:
   # -- Provision immutable JetStream streams and the encrypted runner-log object bucket.
   enabled: true
-  image: natsio/nats-box:0.19.5
+  image: natsio/nats-box:0.20.2
   replicas: 1
   maxBytes:
     events: "1073741824"

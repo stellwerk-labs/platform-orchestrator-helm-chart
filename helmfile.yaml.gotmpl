@@ -22,7 +22,7 @@ releases:
     namespace: envoy-gateway-system
     createNamespace: true
     chart: oci://docker.io/envoyproxy/gateway-helm
-    version: "v1.9.3"
+    version: "v1.9.5"
     installed: {{ .StateValues.installEnvoyGateway }}
     wait: true
     timeout: 300
@@ -51,7 +51,7 @@ releases:
     namespace: cert-manager
     createNamespace: true
     chart: oci://quay.io/jetstack/charts/cert-manager
-    version: "v1.19.2"
+    version: "v1.19.6"
     installed: {{ .StateValues.installCertManager }}
     wait: true
     timeout: 600

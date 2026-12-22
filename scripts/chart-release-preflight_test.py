@@ -173,16 +173,16 @@ class WorkflowContractTests(unittest.TestCase):
             workflow = (ROOT / ".github/workflows" / name).read_text()
             self.assertEqual(workflow.count("uses: azure/setup-helm@"), 1)
             self.assertIn("uses: azure/setup-helm@59b1c81c6280f5abebb1fb1bc585696daa7dfb42 # v5\n"
-                          "        with:\n          version: v4.3.0", workflow)
+                          "        with:\n          version: v4.3.3", workflow)
 
     def test_original_nats_archive_and_bitflip_through_actual_publication_guard(self):
         release = self.jobs["release"]
         checksum = next(line.strip() for line in release.splitlines() if "sha256sum --check --strict" in line)
-        self.assertIn("eef3229caa732b4c1a2f5da990d4fa142504acd44145c71a39cfc4caefd85e00", checksum)
+        self.assertIn("eaa200378c27227a99e1224158475111dbaa48dde76b257ee0b05b892aac1b1c", checksum)
         self.assertLess(release.index("helm dependency build"), release.index(checksum))
         self.assertLess(release.index("git diff --exit-code -- charts/platform-orchestrator/Chart.lock"), release.index(checksum))
         self.assertLess(release.index(checksum), release.index("helm package"))
-        relative = Path("charts/platform-orchestrator/charts/nats-2.14.0.tgz")
+        relative = Path("charts/platform-orchestrator/charts/nats-2.14.11.tgz")
         original = ROOT / relative
         self.assertTrue(original.is_file() and not original.is_symlink())
         with tempfile.TemporaryDirectory(prefix="chart-release-nats-") as directory:
