@@ -81,3 +81,11 @@ Qualify this integration with the existing chart contracts and a precise source-
 
 - Keep the API gateway's IAM external authentication for routes attached by the chart and by operators. Recommend a solver such as DNS-01 for the API hostname. The HTTP-01 example selects the Console and Keycloak hostnames explicitly.
 - Document Envoy Gateway `v1.8.0` as a historical redirect and ACME fixture result. The chart continues to use `v1.9.3` in its local environment and the historical `v1.8` line is end of life.
+
+## 2026-12-22: OpenBao upgrades
+
+- The setup hook restarts outdated OpenBao Pods itself, the active one last. The StatefulSet uses `OnDelete`, so the pin alone changes nothing that runs.
+- `podManagementPolicy: Parallel` is set in the Helmfile and not per environment. The field is immutable, and own values must not have to know about it.
+- The hook never initializes OpenBao while `openbao-keys.json` exists. The file holds the only unseal key.
+- `production` disables standby reads. The services read what another service has just written.
+- OpenBao metrics stay off. The old setting was at a place that the OpenBao chart ignores, so they were never active.

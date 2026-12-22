@@ -80,3 +80,11 @@ Pause Ready does not prove no Rollout is open. Drain Ready additionally needs no
 
 - An exact cert-manager solver route can outrank the redirect and still inherit the Gateway's external authentication. Check the HTTP response, the ACME order and the actual certificate served by the Gateway.
 - Envoy Gateway may publish port `80` while it waits for the TLS Secret. Start the ACME check before the initial certificate exists and verify port `443` after the certificate is ready.
+
+## 2026-12-22: OpenBao upgrades and dependencies
+
+- A green Helm upgrade says nothing about the OpenBao version that runs. Check the label `openbao-version`.
+- After a step-down it takes some seconds until a Pod has the label `openbao-active=true` again. A snapshot in that time fails and leaves an empty file.
+- Tokens issued before a snapshot is restored are invalid afterwards. The services keep them until the next renewal, so restart them.
+- `helm upgrade --reuse-values` also keeps the old chart defaults, image pins included. Use `--reset-then-reuse-values`.
+- Generate `README.md` with `LC_ALL=C.UTF-8`. This corrects the entry that names `en_US.UTF-8`, which reorders table rows.

@@ -14,7 +14,8 @@ and logs do not move from one store to another, see
 - A Transit engine.
 - An auth method of type `kubernetes` or `jwt`, with one role for the Control
   Plane and one for the Data Plane.
-- A TLS certificate that the containers trust.
+- A TLS certificate that the containers trust, see
+  [Trust a private CA](#trust-a-private-ca).
 - Reads that always return the latest write. With several nodes, set
   `disable_standby_reads = true` on OpenBao `2.5.0` or later. For Vault
   Enterprise, send all requests to the active node: only there does
@@ -37,8 +38,31 @@ data-plane:
     VAULT_TRANSIT_MOUNT: orchestrator/transit
 ```
 
+For a namespace in Vault Enterprise or OpenBao, set
+`global.config.VAULT_NAMESPACE`. Do not make it part of the paths.
+
 If you use the Helmfile, set `installVault: false`. In an existing installation
 this uninstalls the OpenBao release.
+
+### Trust a private CA
+
+Store the CA certificate in a Secret and mount it next to the system
+certificates of both services:
+
+```yaml
+control-plane:
+  configurationProfiles:
+    vaultTrust: &vaultTrust
+      enabled: true
+      secretFiles:
+        - name: vault-ca
+          secretName: vault-ca
+          key: ca.crt
+          mountPath: /etc/ssl/certs/vault-ca.crt
+data-plane:
+  configurationProfiles:
+    vaultTrust: *vaultTrust
+```
 
 ## Policies
 
@@ -106,8 +130,14 @@ part of `VAULT_AUTH` is the audience. Bind the roles to the service accounts
 `platform-orchestrator-control-plane` and `platform-orchestrator-data-plane` in
 the namespace of the release, with the audience `platform-orchestrator`.
 
-A `kubernetes` method must reach the API server of the cluster. A `jwt` method
-only needs the public keys of the cluster's token issuer:
+A `kubernetes` method must reach the API server of the cluster. Outside the
+cluster it also needs a `token_reviewer_jwt` from a service account with the
+cluster role `system:auth-delegator`: the login tokens are not valid for the API
+server.
+
+A `jwt` method only needs the public keys of the cluster's token issuer. If the
+Vault cannot reach the issuer, set `jwt_validation_pubkeys` instead of
+`oidc_discovery_url`:
 
 ```sh
 vault auth enable -path=clusters/production jwt
@@ -120,15 +150,31 @@ vault write auth/clusters/production/role/orchestrator-data-plane \
   token_policies=orchestrator-data-plane token_ttl=1h
 ```
 
-**Any other method.** Let a Vault Agent sign in and write the token to a file,
-and set `VAULT_AUTH: "file:/path/to/token"`. The services read the file again
-every second. It must exist before they start and contain only the token,
-without a line break at the end.
+**Any other method.** Let a Vault Agent sign in and write the token to a file.
+The services read the file again every second. With the Vault Agent Injector, for
+example for AWS IAM, and the same for `control-plane`:
+
+```yaml
+data-plane:
+  config:
+    VAULT_AUTH: "file:/vault/secrets/token"
+  podAnnotations:
+    vault.hashicorp.com/agent-inject: "true"
+    vault.hashicorp.com/agent-inject-token: "true"
+    vault.hashicorp.com/auth-type: aws
+    vault.hashicorp.com/auth-path: auth/clusters/production
+    vault.hashicorp.com/auth-config-type: iam
+    vault.hashicorp.com/auth-config-role: orchestrator-data-plane
+```
+
+Do not mount the token from a Secret. The Pod would never see a new one.
 
 ## When the Vault does not answer
 
 - Running Deployments go on. The Data Plane retries the Runner check until the
-  time limit of the Deployment.
+  time limit of the Deployment, also when the Vault refuses the request. If a
+  Deployment runs into its time limit, look for a missing policy in the log of
+  the Data Plane.
 - New Deployments fail at the start, and logs cannot be read.
 - Control Plane and Data Plane exit when they can no longer renew their token.
   They start again and wait for the Vault.

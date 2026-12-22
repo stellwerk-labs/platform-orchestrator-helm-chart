@@ -94,3 +94,9 @@ Fresh final documentation review approved the corrected UI labels and explicit f
 - Envoy Gateway `v1.9.3` and `v1.8.0`, cert-manager `v1.19.2`, Pebble `2.8.0` and kind Kubernetes `v1.35.0` (arm64) issued the Console and Keycloak certificates from the chart's HTTP-01 listeners. Verified the served leaf against each chart TLS Secret and the Pebble CA. Unmatched HTTP requests kept the path and query on `308` before and after the solve.
 - The API solver route attached successfully and inherited the default IAM policy. Its unauthenticated request returned `401` while its Certificate stayed pending. Verified the same status from the actual IAM HTTP handler separately. Updated the chart and release notes to explain the limit and corrected the Console and Keycloak solver example. See `DECISIONS.md` and `LEARNINGS.md`.
 - `make lint`, repeatable `make docs`, the issuer contracts and the redirect contract passed. Parsed values, full default and fixture renders, and the 20 live routing and Certificate objects match the pre-documentation source. The render comparison masks only the known generated Secret fields.
+
+## 2026-12-22: Vault paths, OpenBao 2.7.4 and chart 0.14.0
+
+- Added `VAULT_AUTH_MOUNT`, `VAULT_KV_MOUNT` and `VAULT_TRANSIT_MOUNT` and `docs/external-vault.md`. Tested on an amd64 cluster against HashiCorp Vault `2.2.1` with renamed mounts, minimal policies, and both `kubernetes` and `jwt` sign-in. The private CA example was checked with the Control Plane's base image.
+- Updated OpenBao `2.4.0` to `2.7.4`. A disposable kind cluster ran the upgrade with 1 and 3 replicas, a second sync, a lost volume, an installation without high availability, and the complete way back from the release notes.
+- Updated Envoy Gateway to `1.9.5`, cert-manager to `1.19.6`, NATS to `2.14.11` and Helm in CI to `4.3.3`. All CI contracts and `ct lint` passed. See `DECISIONS.md` and `LEARNINGS.md`.
