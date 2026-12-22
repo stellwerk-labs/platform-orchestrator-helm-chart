@@ -55,11 +55,18 @@ if bexec_on "$LEADER_POD" "bao status -format=json 2>/dev/null || true" | jq -e 
     exit 0
   fi
 else
+  if [ -e "$KEYS_FILE" ]; then
+    echo "ERROR: $LEADER_POD has no data, but $KEYS_FILE belongs to an existing OpenBao."
+    echo "Check the volumes. For a new installation, move the file away first."
+    exit 1
+  fi
+
   echo "Initializing openbao on $LEADER_POD..."
-  kubectl exec "$LEADER_POD" -n "$NAMESPACE" -- bao operator init \
+  KEYS=$(kubectl exec "$LEADER_POD" -n "$NAMESPACE" -- bao operator init \
     -key-shares=1 \
     -key-threshold=1 \
-    -format=json > "$KEYS_FILE"
+    -format=json)
+  echo "$KEYS" > "$KEYS_FILE"
   echo "OpenBao initialized. Keys saved to $KEYS_FILE"
 fi
 
@@ -92,19 +99,21 @@ done
 
 # The StatefulSet replaces only deleted pods. Restart those from an older revision, the active one last.
 UPDATE_REVISION=$(kubectl get statefulset openbao -n "$NAMESPACE" -o jsonpath='{.status.updateRevision}')
-OUTDATED_PODS=$(kubectl get pods -n "$NAMESPACE" \
-  -l "app.kubernetes.io/name=openbao,component=server,controller-revision-hash!=$UPDATE_REVISION" \
-  --sort-by='{.metadata.labels.openbao-active}' -o jsonpath='{.items[*].metadata.name}')
-for pod in $OUTDATED_PODS; do
-  echo "Restarting $pod..."
-  kubectl delete pod "$pod" -n "$NAMESPACE"
-  wait_for_status "$pod" 'has("sealed")'
-  unseal_pod "$pod"
-  kubectl wait --for=condition=Ready "pod/$pod" -n "$NAMESPACE" --timeout=120s
+for standby_only in "openbao-active!=true," ""; do
+  OUTDATED_PODS=$(kubectl get pods -n "$NAMESPACE" \
+    -l "${standby_only}app.kubernetes.io/name=openbao,component=server,controller-revision-hash!=$UPDATE_REVISION" \
+    -o jsonpath='{.items[*].metadata.name}')
+  for pod in $OUTDATED_PODS; do
+    echo "Restarting $pod..."
+    kubectl delete pod "$pod" -n "$NAMESPACE" --timeout=180s
+    wait_for_status "$pod" 'has("sealed")'
+    unseal_pod "$pod"
+    kubectl wait --for=condition=Ready "pod/$pod" -n "$NAMESPACE" --timeout=120s
+  done
 done
 
 # Configure openbao (openbao-0 forwards writes to the active pod, which it may still have to learn)
-wait_for_status "$LEADER_POD" .leader_address
+wait_for_status "$LEADER_POD" '.leader_address or .ha_enabled == false'
 echo "Configuring openbao..."
 
 if ! bexec_token_on "$LEADER_POD" "bao secrets list -format=json" | jq -e '."secret/"' >/dev/null 2>&1; then

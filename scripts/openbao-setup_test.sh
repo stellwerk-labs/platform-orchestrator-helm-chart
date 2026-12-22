@@ -17,7 +17,7 @@ cat >"$work/bin/kubectl" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
   "get statefulset openbao "*) echo current ;;
-  "get pods "*'controller-revision-hash!=current'*'--sort-by={.metadata.labels.openbao-active}'*) ls -r outdated | xargs ;;
+  "get pods "*'openbao-active!=true,'*'controller-revision-hash!=current'*) ls outdated | grep -v openbao-0 | xargs ;;
   "get pods "*'controller-revision-hash!=current'*) ls outdated | xargs ;;
   "get pods "*) echo openbao-0 openbao-1 ;;
   "delete pod "*) echo "restart $3" >>log; rm "outdated/$3"; touch "sealed/$3" ;;
@@ -25,7 +25,9 @@ case "$*" in
   "exec "*" bao operator unseal key") echo "unseal $2" >>log; rm "sealed/$2" ;;
   "exec "*"bao status"*)
     sealed=false; [ ! -e "sealed/$2" ] || sealed=true
-    echo "{\"initialized\": true, \"sealed\": $sealed, \"leader_address\": \"http://active\"}" ;;
+    initialized=true; [ ! -e empty ] || initialized=false
+    echo "{\"initialized\": $initialized, \"sealed\": $sealed, \"leader_address\": \"http://active\"}" ;;
+  "exec "*" bao operator init "*) echo init >>log; echo '{}' ;;
   "exec "*" list -format=json") echo '{"secret/": {}, "transit/": {}, "kubernetes/": {}}' ;;
 esac
 EOF
@@ -42,8 +44,16 @@ restart openbao-0
 unseal openbao-0
 EOF
 
+# An empty openbao-0 is never initialized over the keys of an existing cluster.
+cp "$work/openbao-keys.json" "$work/keys-before.json"
+touch "$work/empty"
+if (cd "$work" && PATH="$work/bin:$PATH" bash "$root/scripts/openbao-setup.sh" >/dev/null); then
+  echo "setup initialized OpenBao although a key file exists" >&2
+  exit 1
+fi
+cmp "$work/keys-before.json" "$work/openbao-keys.json"
+if grep -q init "$work/log"; then exit 1; fi
+
 # Kubernetes refuses to change this field of an existing StatefulSet, and the
 # OpenBao chart's default differs from what the installations have.
-for environment in default local production; do
-  grep -qx '    podManagementPolicy: Parallel' "envs/$environment/state-values.yaml"
-done
+grep -qx '          podManagementPolicy: Parallel' helmfile.yaml.gotmpl
