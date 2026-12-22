@@ -156,7 +156,7 @@ data-plane:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-dp`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-dp
     # -- Image tag
-    tag: v5.0.1@sha256:3f8730e8d889fa4a6de41a50f61379d94df520cce94f33f59c87427016e97882
+    tag: v5.0.2@sha256:45e0b9b561912f81c886bc2c364ff36b393f2904a9c378784b428f85cf5589e9
 
   # -- Service configuration
   service:
