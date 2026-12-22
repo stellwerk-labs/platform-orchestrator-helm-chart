@@ -46,7 +46,6 @@ vaultValues:
   injector:
     enabled: false
   server:
-    podManagementPolicy: Parallel
     standalone:
       enabled: false
     dataStorage:

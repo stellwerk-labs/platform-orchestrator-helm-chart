@@ -76,6 +76,8 @@ releases:
     wait: true
     timeout: 300
     values:
+      - server:
+          podManagementPolicy: Parallel
       - {{ .StateValues.vaultValues | toYaml | nindent 8 }}
     hooks:
       - events: ["postsync"]
