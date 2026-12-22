@@ -15,6 +15,10 @@ and logs do not move from one store to another, see
 - An auth method of type `kubernetes` or `jwt`, with one role for the Control
   Plane and one for the Data Plane.
 - A TLS certificate that the containers trust.
+- Reads that always return the latest write. With several nodes, set
+  `disable_standby_reads = true` on OpenBao `2.5.0` or later. For Vault
+  Enterprise, send all requests to the active node: only there does
+  `/v1/sys/health` answer with status `200`.
 
 All paths are free to choose. Set them without a slash at the start or end:
 
@@ -141,8 +145,9 @@ An older Vault can lack key versions or secrets that the databases refer to.
 
 1. Finish or cancel running Deployments and open plans.
 2. Prepare the new Vault as above and change the Helm values.
-3. Save the credentials of all Runners of type `kubernetes` again, and the
-   Infracost credential if you use cost estimation.
+3. Save the credentials of all Runners of type `kubernetes` again. Until then,
+   their Deployments fail with an internal failure. Also save the Infracost
+   credential again if you use cost estimation.
 
 Logs from before the switch can no longer be read. OpenTofu state and running
 Environments are not affected.
