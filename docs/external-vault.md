@@ -167,6 +167,11 @@ data-plane:
     vault.hashicorp.com/auth-config-role: orchestrator-data-plane
 ```
 
+The injected agent does not use the settings of the services. Set its address
+with the annotation `vault.hashicorp.com/service`, a namespace with
+`vault.hashicorp.com/namespace`, and a private CA with
+`vault.hashicorp.com/tls-secret` and `vault.hashicorp.com/ca-cert`.
+
 Do not mount the token from a Secret. The Pod would never see a new one.
 
 ## When the Vault does not answer
