@@ -42,10 +42,16 @@ releases:
     namespace: cnpg-system
     createNamespace: true
     chart: cnpg/cloudnative-pg
-    version: "0.27.0"
+    version: "0.30.0"
     installed: {{ .StateValues.installPostgres }}
     wait: true
     timeout: 600
+    values:
+      - config:
+          data:
+            # The operator writes its default into a Cluster without an image. Its own default is PostgreSQL 19,
+            # which would start a major upgrade when Helm rolls back to a chart that sets no image.
+            POSTGRES_IMAGE_NAME: {{ (readFile "charts/platform-orchestrator/charts/cnpg-databases/values.yaml" | fromYaml).cluster.imageName }}
 
   - name: cert-manager
     namespace: cert-manager

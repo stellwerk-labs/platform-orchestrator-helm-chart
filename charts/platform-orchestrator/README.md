@@ -229,7 +229,8 @@ there, as the guide shows.
   traffic. The historical v1.8.0 release also passed the redirect and Console
   and Keycloak HTTP-01 checks on kind Kubernetes v1.35.0 (arm64) with
   cert-manager v1.19.2. The v1.8 line is end of life.
-- [CloudNativePG Operator](https://cloudnative-pg.io/) (if using the in-cluster PostgreSQL)
+- [CloudNativePG Operator](https://cloudnative-pg.io/) (if using the in-cluster PostgreSQL).
+  Chart 0.14.0 is tested with v1.31.0.
 - OpenBao or HashiCorp Vault (external dependency), see [Use your own Vault](../../docs/external-vault.md)
 
 ## Installation
@@ -285,7 +286,8 @@ gateway URL with it.
 | cnpg-databases.admin.passwordSecretKey | string | `"password"` | Key within the secret containing the password |
 | cnpg-databases.admin.passwordSecretName | string | `"postgres-admin-secret"` | Secret name containing the superuser password |
 | cnpg-databases.admin.username | string | `"postgres"` | Superuser username |
-| cnpg-databases.cluster | object | `{"instances":1,"storageClass":"standard","storageSize":"1Gi"}` | Cluster settings |
+| cnpg-databases.cluster | object | `{"imageName":"ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:c3c5892ccc22ed7767e3ba27dedfe6befe460d4b2a8aaa4b0371c1041b2dc701","instances":1,"storageClass":"standard","storageSize":"1Gi"}` | Cluster settings |
+| cnpg-databases.cluster.imageName | string | `"ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:c3c5892ccc22ed7767e3ba27dedfe6befe460d4b2a8aaa4b0371c1041b2dc701"` | PostgreSQL image. A higher major version upgrades the existing data, and there is no way back |
 | cnpg-databases.cluster.instances | int | `1` | Number of PostgreSQL instances |
 | cnpg-databases.cluster.storageClass | string | `"standard"` | Storage class name |
 | cnpg-databases.cluster.storageSize | string | `"1Gi"` | PVC storage size per instance |

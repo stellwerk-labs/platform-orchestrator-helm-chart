@@ -6,7 +6,10 @@ metadata:
   labels:
     {{- include "cnpg-databases.labels" . | nindent 4 }}
 spec:
+  imageName: {{ .Values.cluster.imageName }}
   instances: {{ .Values.cluster.instances }}
+  # The services keep connections open. A smart shutdown would wait for them and refuse new ones until it times out.
+  smartShutdownTimeout: 0
 
   bootstrap:
     initdb:

@@ -89,3 +89,11 @@ Qualify this integration with the existing chart contracts and a precise source-
 - The hook never initializes OpenBao while `openbao-keys.json` exists. The file holds the only unseal key.
 - `production` disables standby reads. The services read what another service has just written.
 - OpenBao metrics stay off. The old setting was at a place that the OpenBao chart ignores, so they were never active.
+
+## 2026-12-23: CloudNativePG 1.31.0 and PostgreSQL 18.7
+
+- The chart names the PostgreSQL image. An operator update must not change the major version of the data.
+- The Helmfile gives the operator the same image as its default. When Helm rolls back to a chart without an image, the operator fills in its default, and its own default is PostgreSQL 19.
+- `smartShutdownTimeout: 0` is the default of the new operator for new Clusters. Existing Clusters keep 180 seconds, in which PostgreSQL refuses connections and waits for the services.
+- The 2 short restarts with 1 instance stay. The annotation `cnpg.io/reconcilePodSpec` can save one, but it is one more step for about 13 seconds.
+- The way back keeps the new operator. The old one leaves its database Pods without a service account token.

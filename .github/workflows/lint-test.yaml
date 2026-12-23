@@ -96,6 +96,9 @@ jobs:
       - name: Test the OpenBao upgrade restart
         run: bash scripts/openbao-setup_test.sh
 
+      - name: Test the PostgreSQL image
+        run: bash scripts/postgres-image-contract_test.sh
+
       - name: Test offline plugin entitlement configuration
         run: bash scripts/plugin-entitlements-contract_test.sh
 

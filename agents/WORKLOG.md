@@ -100,3 +100,9 @@ Fresh final documentation review approved the corrected UI labels and explicit f
 - Added `VAULT_AUTH_MOUNT`, `VAULT_KV_MOUNT` and `VAULT_TRANSIT_MOUNT` and `docs/external-vault.md`. Tested on an amd64 cluster against HashiCorp Vault `2.2.1` with renamed mounts, minimal policies, and both `kubernetes` and `jwt` sign-in. The private CA example was checked with the Control Plane's base image.
 - Updated OpenBao `2.4.0` to `2.7.4`. A disposable kind cluster ran the upgrade with 1 and 3 replicas, a second sync, a lost volume, an installation without high availability, and the complete way back from the release notes.
 - Updated Envoy Gateway to `1.9.5`, cert-manager to `1.19.6`, NATS to `2.14.11` and Helm in CI to `4.3.3`. All CI contracts and `ct lint` passed. See `DECISIONS.md` and `LEARNINGS.md`.
+
+## 2026-12-23: CloudNativePG 1.31.0 and PostgreSQL 18.7
+
+- Updated the operator `1.28.0` to `1.31.0` and pinned PostgreSQL `18.7` in `cnpg-databases.cluster.imageName`. Until now the operator chose the version.
+- A disposable kind cluster with Kubernetes `v1.35.8` ran the upgrade from chart `0.13.2` with real data, with 1 and 3 instances, the way back from the release notes, and fresh installations.
+- New `postgres-image-contract_test.sh`, 3 mutations caught. All CI contracts and `ct lint` passed. See `DECISIONS.md` and `LEARNINGS.md`.
