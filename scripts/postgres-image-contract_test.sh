@@ -21,3 +21,10 @@ if [ "$(image --set cnpg-databases.cluster.imageName=$own)" != "$own" ]; then
   echo "cnpg-databases.cluster.imageName does not reach the Cluster" >&2
   exit 1
 fi
+
+# An older chart names no image. The operator must then not fall back to its own
+# default, which has a higher major version.
+if ! grep -qF 'POSTGRES_IMAGE_NAME: {{ (readFile "charts/platform-orchestrator/charts/cnpg-databases/values.yaml" | fromYaml).cluster.imageName }}' helmfile.yaml.gotmpl; then
+  echo "The operator in helmfile.yaml.gotmpl does not use the image of the chart as its default" >&2
+  exit 1
+fi

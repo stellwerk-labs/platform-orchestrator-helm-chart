@@ -104,5 +104,5 @@ Fresh final documentation review approved the corrected UI labels and explicit f
 ## 2026-12-23: CloudNativePG 1.31.0 and PostgreSQL 18.7
 
 - Updated the operator `1.28.0` to `1.31.0` and pinned PostgreSQL `18.7` in `cnpg-databases.cluster.imageName`. Until now the operator chose the version.
-- A disposable kind cluster with Kubernetes `v1.35.8` ran the upgrade from chart `0.13.2` with real data, with 1 and 3 instances, the way back from the release notes, and fresh installations.
+- A disposable kind cluster with Kubernetes `v1.35.8` ran the upgrade from chart `0.13.2` with restored databases, with 1 and 3 instances, the way back from the release notes, and fresh installations.
 - New `postgres-image-contract_test.sh`, 3 mutations caught. All CI contracts and `ct lint` passed. See `DECISIONS.md` and `LEARNINGS.md`.
