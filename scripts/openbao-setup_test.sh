@@ -26,16 +26,19 @@ case "$*" in
   "exec "*"bao status"*)
     sealed=false; [ ! -e "sealed/$2" ] || sealed=true
     initialized=true; [ ! -e empty ] || initialized=false
-    echo "{\"initialized\": $initialized, \"sealed\": $sealed, \"leader_address\": \"http://active\"}" ;;
+    ha='"leader_address": "http://active"'; [ ! -e standalone ] || ha='"ha_enabled": false'
+    echo "{\"initialized\": $initialized, \"sealed\": $sealed, $ha}" ;;
   "exec "*" bao operator init "*) echo init >>log; echo '{}' ;;
   "exec "*" list -format=json") echo '{"secret/": {}, "transit/": {}, "kubernetes/": {}}' ;;
 esac
 EOF
 chmod +x "$work/bin/kubectl"
 
-# The second run finds nothing to restart.
+# The second run finds nothing to restart, and has no leader because it runs
+# without high availability.
 for _ in 1 2; do
   (cd "$work" && PATH="$work/bin:$PATH" bash "$root/scripts/openbao-setup.sh" >/dev/null)
+  touch "$work/standalone"
 done
 diff -u - "$work/log" <<'EOF'
 restart openbao-1

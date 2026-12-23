@@ -56,8 +56,8 @@ if bexec_on "$LEADER_POD" "bao status -format=json 2>/dev/null || true" | jq -e 
   fi
 else
   if [ -e "$KEYS_FILE" ]; then
-    echo "ERROR: $LEADER_POD has no data, but $KEYS_FILE belongs to an existing OpenBao."
-    echo "Check the volumes. For a new installation, move the file away first."
+    echo "ERROR: $LEADER_POD reports no data, but $KEYS_FILE belongs to an existing OpenBao."
+    echo "docs/releases/v0.14.0.md describes the recovery. For a new installation, move the file away first."
     exit 1
   fi
 
