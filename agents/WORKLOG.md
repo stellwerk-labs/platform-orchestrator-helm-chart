@@ -106,3 +106,11 @@ Fresh final documentation review approved the corrected UI labels and explicit f
 - Updated the operator `1.28.0` to `1.31.0` and pinned PostgreSQL `18.7` in `cnpg-databases.cluster.imageName`. Until now the operator chose the version.
 - A disposable kind cluster with Kubernetes `v1.35.8` ran the upgrade from chart `0.13.2` with restored databases, with 1 and 3 instances, the way back from the release notes, and fresh installations.
 - New `postgres-image-contract_test.sh`, 3 mutations caught. All CI contracts and `ct lint` passed. See `DECISIONS.md` and `LEARNINGS.md`.
+
+## 2026-12-25: Acceptance of chart 0.14.0 in kind, Kubernetes 1.37.0
+
+- Installed `0.13.2` as a customer does, used it, upgraded with the release notes, went back and forward again. Data equal each time, API away 107, 47 and 41 seconds.
+- Installed `production` from zero on 3 nodes and upgraded an existing one with 3 OpenBao and 3 NATS servers.
+- Fixed: the NATS placement rule in `production` also matched `nats-box`, so with 3 nodes one server stayed Pending. New check in `nats-bootstrap-contract_test.sh`.
+- Fixed: `helmfile.yaml.gotmpl` did not name the NATS repository, so a new machine could not deploy.
+- Fixed: the smoke test in `test/` used provider `1.x` and unversioned Modules, which Core refuses. Its `terraform destroy` is still untested.
