@@ -81,3 +81,17 @@ bootstrap_image=$(awk '
 ' "$rendered")
 test -n "$bootstrap_image"
 docker run --rm "$bootstrap_image" nats rtt --help 2>&1 | grep -q 'Compute round-trip time to NATS server'
+
+# In production every NATS server needs its own node. The rule must match only
+# servers: another Pod with the same label takes the node of a server, which
+# then stays Pending.
+yq '.platformOrchestratorValues' envs/production/state-values.yaml >"$work/production-values.yaml"
+helm template platform-orchestrator "$chart" -f "$work/production-values.yaml" >"$work/production.yaml"
+rule='select(.kind == "StatefulSet" and .metadata.name == "platform-orchestrator-nats")
+  | .spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchExpressions[0]'
+key=$(yq -N "$rule | .key" "$work/production.yaml")
+value=$(yq -N "$rule | .values[0]" "$work/production.yaml")
+[ "$(yq -N "$rule | .operator" "$work/production.yaml")" = In ] || fail "the NATS placement rule must use In"
+workloads=$(KEY=$key VALUE=$value yq -N 'select(.spec.template.metadata.labels[strenv(KEY)] == strenv(VALUE)) | .metadata.name' "$work/production.yaml")
+[ "$workloads" = platform-orchestrator-nats ] ||
+  fail "the NATS placement rule ($key: $value) must match the servers only, not: $workloads"

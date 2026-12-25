@@ -36,7 +36,8 @@ platformOrchestratorValues:
                   requiredDuringSchedulingIgnoredDuringExecution:
                     - labelSelector:
                         matchExpressions:
-                          - key: app.kubernetes.io/name
+                          # Not the name: nats-box has the same one and would take the place of a server.
+                          - key: app.kubernetes.io/component
                             operator: In
                             values:
                               - nats
