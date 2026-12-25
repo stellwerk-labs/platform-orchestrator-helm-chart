@@ -16,6 +16,9 @@ repositories:
     url: https://openbao.github.io/openbao-helm
   - name: opentelemetry-operator
     url: https://open-telemetry.github.io/opentelemetry-helm-charts
+  # a dependency of charts/platform-orchestrator
+  - name: nats
+    url: https://nats-io.github.io/k8s/helm/charts/
 
 releases:
   - name: envoy-gateway
