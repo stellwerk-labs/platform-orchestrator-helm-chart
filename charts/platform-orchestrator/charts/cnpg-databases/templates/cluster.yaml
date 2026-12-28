@@ -15,7 +15,9 @@
   {{- fail (printf "%s PostgreSQL major version %d cannot be replaced with %d by this chart upgrade; keep the existing major version" $name $currentMajor $targetMajor) }}
 {{- end }}
 {{- if and (not $catalog) (hasPrefix "ghcr.io/cloudnative-pg/postgresql:" $imageName) (contains "-standard-trixie" $imageName) }}
-  {{- if not (regexMatch "^ghcr\\.io/cloudnative-pg/postgresql:18([.][0-9]+)?(-[0-9]+)?-(system|standard)-trixie(@sha256:[0-9a-f]{64})?$" $currentImage) }}
+  {{- $compatibleOperand := "^ghcr\\.io/cloudnative-pg/postgresql:18([.][0-9]+)?(-[0-9]+)?-(system|standard)-trixie(@sha256:[0-9a-f]{64})?$" }}
+  {{- $desiredImage := .spec.imageName | default $currentImage }}
+  {{- if not (and (regexMatch $compatibleOperand $currentImage) (regexMatch $compatibleOperand $desiredImage)) }}
     {{- fail (printf "%s uses a PostgreSQL operand outside the supported System-to-Standard transition; keep its image in the upgrade values" $name) }}
   {{- end }}
   {{- $barmanError := printf "%s uses native Barman Cloud; keep its Barman-capable operand in the upgrade values or migrate the backup and recovery configuration first" $name }}
