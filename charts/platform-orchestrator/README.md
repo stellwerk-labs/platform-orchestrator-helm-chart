@@ -286,9 +286,9 @@ gateway URL with it.
 | cnpg-databases.admin.passwordSecretKey | string | `"password"` | Key within the secret containing the password |
 | cnpg-databases.admin.passwordSecretName | string | `"postgres-admin-secret"` | Secret name containing the superuser password |
 | cnpg-databases.admin.username | string | `"postgres"` | Superuser username |
-| cnpg-databases.cluster | object | `{"imageCatalogRef":{},"imageName":"ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:c3c5892ccc22ed7767e3ba27dedfe6befe460d4b2a8aaa4b0371c1041b2dc701","instances":1,"storageClass":"standard","storageSize":"1Gi"}` | Cluster settings |
+| cnpg-databases.cluster | object | `{"imageCatalogRef":{},"imageName":"ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie@sha256:2c01920338218c98ca3187ab7a7af35e2398dce8cfda934c37defffbb602843c","instances":1,"storageClass":"standard","storageSize":"1Gi"}` | Cluster settings |
 | cnpg-databases.cluster.imageCatalogRef | object | `{}` | ImageCatalog or ClusterImageCatalog reference. When set, the chart uses it instead of imageName. |
-| cnpg-databases.cluster.imageName | string | `"ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:c3c5892ccc22ed7767e3ba27dedfe6befe460d4b2a8aaa4b0371c1041b2dc701"` | PostgreSQL image. Keep the existing major version of an installed cluster. |
+| cnpg-databases.cluster.imageName | string | `"ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie@sha256:2c01920338218c98ca3187ab7a7af35e2398dce8cfda934c37defffbb602843c"` | PostgreSQL image. Keep the existing major version of an installed cluster. |
 | cnpg-databases.cluster.instances | int | `1` | Number of PostgreSQL instances |
 | cnpg-databases.cluster.storageClass | string | `"standard"` | Storage class name |
 | cnpg-databases.cluster.storageSize | string | `"1Gi"` | PVC storage size per instance |

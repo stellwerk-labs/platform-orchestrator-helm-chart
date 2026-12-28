@@ -66,9 +66,8 @@ releases:
     values:
       - config:
           data:
-            # The operator writes its default into a Cluster without an image. Its own default is PostgreSQL 19,
-            # which would start a major upgrade when Helm rolls back to a chart that sets no image.
-            POSTGRES_IMAGE_NAME: {{ (readFile "charts/platform-orchestrator/charts/cnpg-databases/values.yaml" | fromYaml).cluster.imageName }}
+            # Keep PostgreSQL 18 with native Barman tools for clusters that depend on the operator default.
+            POSTGRES_IMAGE_NAME: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:0da7b865df2a9fdc1f62db9c919c9ba3598aa817e76f45d4eff7b5f457e6bb61
 
   - name: cert-manager
     namespace: cert-manager

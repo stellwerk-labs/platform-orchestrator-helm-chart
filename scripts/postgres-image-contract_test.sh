@@ -11,8 +11,8 @@ image() {
 }
 
 default=$(image)
-if [[ ! $default =~ ^ghcr\.io/cloudnative-pg/postgresql:18\.[0-9]+-system-trixie@sha256:[0-9a-f]{64}$ ]]; then
-  echo "The default image is not a pinned PostgreSQL 18: $default" >&2
+if [[ ! $default =~ ^ghcr\.io/cloudnative-pg/postgresql:18\.[0-9]+-standard-trixie@sha256:[0-9a-f]{64}$ ]]; then
+  echo "The Core default must use a pinned PostgreSQL 18 Standard image: $default" >&2
   exit 1
 fi
 
@@ -36,9 +36,10 @@ if grep -q '^  imageName:' <<<"$catalog"; then
 fi
 grep -q '^      log_statement: "none"$' <<<"$catalog"
 
-# An older chart names no image. The operator must then not fall back to its own
-# default, which has a higher major version.
-if ! grep -qF 'POSTGRES_IMAGE_NAME: {{ (readFile "charts/platform-orchestrator/charts/cnpg-databases/values.yaml" | fromYaml).cluster.imageName }}' helmfile.yaml.gotmpl; then
-  echo "The operator in helmfile.yaml.gotmpl does not use the image of the chart as its default" >&2
+# New clusters without an explicit image can still use the operator's native
+# Barman integration. The default must also keep old charts on PostgreSQL 18.
+operator_image=$(sed -n 's/^ *POSTGRES_IMAGE_NAME: //p' helmfile.yaml.gotmpl)
+if [[ ! $operator_image =~ ^ghcr\.io/cloudnative-pg/postgresql:18\.[0-9]+-system-trixie@sha256:[0-9a-f]{64}$ ]]; then
+  echo "The operator default must use a pinned Barman-capable PostgreSQL 18 System image: $operator_image" >&2
   exit 1
 fi
