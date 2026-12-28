@@ -553,10 +553,10 @@ nats:
         token: << $NATS_AUTH_TOKEN >>
   container:
     image:
-      # -- Official NATS server image, pinned to the supported 2.14 patch.
+      # -- Official NATS server image with only the server binary and default configuration.
       repository: nats
-      tag: 2.14.11-alpine
-      digest: sha256:072b45f71237871f0e79137aadfcf3bec7b43dec8419f8aa3318f54f9b78c055
+      tag: 2.15.4-scratch
+      digest: sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
     env:
       NATS_AUTH_TOKEN:
         valueFrom:
@@ -571,10 +571,19 @@ nats:
         cpu: "1"
         memory: 1Gi
 
+  # Keep configuration changes on the StatefulSet rollout path.
+  podTemplate:
+    configChecksumAnnotation: true
+  reloader:
+    enabled: false
+  natsBox:
+    enabled: false
+
 messagingBootstrap:
   # -- Provision immutable JetStream streams and the encrypted runner-log object bucket.
   enabled: true
-  image: natsio/nats-box:0.20.2
+  # -- Defaults to the Runner Gateway image. Override with a Runner image that supports platform-nats-bootstrap.
+  image: ""
   replicas: 1
   maxBytes:
     events: "1073741824"
@@ -595,6 +604,10 @@ keycloak:
 # Global values are shared across all subcharts. They control cross-cutting
 # concerns like networking, TLS, service discovery, and shared credentials.
 global:
+  vaultMigration:
+    # -- Exact static Vault mount changes acknowledged after entering the separate maintenance window.
+    acknowledgedMountChanges: {}
+
   # -- List of image pull secrets for private registries
   # Example:
   #   imagePullSecrets:

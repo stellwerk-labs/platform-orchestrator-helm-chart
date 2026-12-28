@@ -41,8 +41,9 @@ data-plane:
 For a namespace in Vault Enterprise or OpenBao, set
 `global.config.VAULT_NAMESPACE`. Do not make it part of the paths.
 
-If you use the Helmfile, set `installVault: false`. In an existing installation
-this uninstalls the OpenBao release.
+For a fresh Helmfile installation with external Vault set `installVault: false`.
+In an existing installation this uninstalls the OpenBao release. Retain the old
+release and storage until the migration and recovery checks are complete.
 
 ### Trust a private CA
 
@@ -194,11 +195,51 @@ An older Vault can lack key versions or secrets that the databases refer to.
 
 ## Switch an existing installation
 
-1. Finish or cancel running Deployments and open plans.
-2. Prepare the new Vault as above and change the Helm values.
-3. Save the credentials of all Runners of type `kubernetes` again. Until then,
-   their Deployments fail with an internal failure. Also save the Infracost
-   credential again if you use cost estimation.
+Perform the Core upgrade with the current Vault address, namespace and mount
+paths. Validate old Runner credentials and historical log access after the
+upgrade. Schedule a separate maintenance window to change the Vault or mounts.
+KV references track a path and version but no mount. While old and new pods
+overlap, the same version number can resolve to different data on either mount.
 
-Logs from before the switch can no longer be read. OpenTofu state and running
-Environments are not affected.
+1. Prepare and validate the target auth roles, KV v2 and Transit engines. Keep
+   the old mounts and take a coordinated database and Vault backup. Verify how
+   you will restore Runner credential references if you need to go back.
+2. Finish or cancel running Deployments and open plans. Block new Deployments
+   and user writes for the migration. Shut down the old Control Plane and Data
+   Plane pods before allowing either service to use the new mounts.
+3. Configure both services with the same target KV mount and restart them.
+   Allow only maintenance access while you save the credentials for all
+   affected Runners again. Also save the Infracost credential again if you use
+   cost estimation. A successful Vault login alone does not verify references.
+4. With the new services, validate the credential and Transit paths using a
+   test Deployment and fresh logs. Reopen user access after those checks pass.
+
+On a connected Helm upgrade the chart checks statically configured KV and
+Transit mounts against the existing Deployments. After entering the separate
+maintenance window, acknowledge each exact change in the values for that
+upgrade. For example, to move the KV engine from `secret` to `orchestrator/secret`:
+
+```yaml
+global:
+  config:
+    VAULT_KV_MOUNT: orchestrator/secret
+  vaultMigration:
+    acknowledgedMountChanges:
+      VAULT_KV_MOUNT:
+        from: secret
+        to: orchestrator/secret
+```
+
+Use the `VAULT_TRANSIT_MOUNT` key for a Transit acknowledgement. Remove the
+acknowledgements from your values after the migration. When mount paths come
+from an external ConfigMap, a Secret or an environment substitution, confirm
+their resolved values yourself. The live comparison is unavailable to offline
+renders and Helm rollback.
+
+Retain the old Transit encryption keys and key versions if you need historical
+logs. Changing the data plane's Transit mount alone does not migrate ciphertext.
+Plan a supported key migration or accept that those logs become inaccessible
+through the new configuration. After new credentials or Transit keys are
+written, restoring old values alone cannot roll back the switch. Restore the
+matching credential references and old Vault data together. OpenTofu state and
+running Environments are separate from this migration.

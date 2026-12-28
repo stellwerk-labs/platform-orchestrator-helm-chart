@@ -1,0 +1,55 @@
+{{- /* Return the static mount when neither envFrom nor valueFrom makes it dynamic. */ -}}
+{{- define "platform-orchestrator.staticVaultMount" -}}
+  {{- $value := .fallback -}}
+  {{- if hasKey .config .key }}{{ $value = get .config .key }}{{ end -}}
+  {{- $mount := dict "known" (not .dynamic) "value" $value -}}
+  {{- range .env -}}
+    {{- if eq .name $.key -}}
+      {{- $value := .value | default "" -}}
+      {{- $_ := set $mount "known" (not (or .valueFrom (contains "$(" $value))) -}}
+      {{- $_ := set $mount "value" $value -}}
+    {{- end -}}
+  {{- end -}}
+  {{- toJson $mount -}}
+{{- end -}}
+
+{{- if .Release.IsUpgrade -}}
+  {{- $defaults := dict "VAULT_KV_MOUNT" "secret" "VAULT_TRANSIT_MOUNT" "transit" -}}
+  {{- $acknowledged := get (.Values.global.vaultMigration | default dict) "acknowledgedMountChanges" | default dict -}}
+  {{- range $name := list "control-plane" "data-plane" -}}
+    {{- $service := index $.Subcharts $name -}}
+    {{- $fullname := include "backend-module.fullname" $service -}}
+    {{- $configName := printf "%s-config" $fullname -}}
+    {{- $liveConfig := lookup "v1" "ConfigMap" $.Release.Namespace $configName -}}
+    {{- if $liveConfig -}}
+      {{- $live := lookup "apps/v1" "Deployment" $.Release.Namespace $fullname -}}
+      {{- $containerName := include "backend-module.name" $service -}}
+      {{- $desired := include "backend-module.configMap" $service | fromYaml -}}
+      {{- $keys := list "VAULT_KV_MOUNT" -}}
+      {{- if eq $name "data-plane" -}}
+        {{- $keys = append $keys "VAULT_TRANSIT_MOUNT" -}}
+      {{- end -}}
+      {{- range $container := dig "spec" "template" "spec" "containers" (list) $live -}}
+        {{- if eq $container.name $containerName -}}
+          {{- $additionalEnv := false -}}
+          {{- $currentConfig := dict -}}
+          {{- range $container.envFrom -}}
+            {{- if and (eq (dig "configMapRef" "name" "" .) $configName) (empty .prefix) -}}
+              {{- $currentConfig = $liveConfig.data | default dict -}}
+            {{- else -}}
+              {{- $additionalEnv = true -}}
+            {{- end -}}
+          {{- end -}}
+          {{- range $key := $keys -}}
+            {{- $old := include "platform-orchestrator.staticVaultMount" (dict "key" $key "fallback" (get $defaults $key) "config" $currentConfig "env" $container.env "dynamic" $additionalEnv) | fromJson -}}
+            {{- $new := include "platform-orchestrator.staticVaultMount" (dict "key" $key "fallback" (get $defaults $key) "config" ($desired.data | default dict) "env" $service.Values.env "dynamic" $service.Values.envFromSecrets) | fromJson -}}
+            {{- $ack := get $acknowledged $key | default dict -}}
+            {{- if and $old.known $new.known (ne $old.value $new.value) (not (and (eq $old.value $ack.from) (eq $new.value $ack.to))) -}}
+              {{- fail (printf "%s changes %s; use a separate Vault maintenance window and acknowledge the exact change in global.vaultMigration.acknowledgedMountChanges (docs/external-vault.md)" $name $key) -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}

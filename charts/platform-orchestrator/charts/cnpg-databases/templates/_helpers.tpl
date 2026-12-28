@@ -32,3 +32,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/name: {{ include "cnpg-databases.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
+
+{{- define "cnpg-databases.imageMajor" -}}
+{{- $tag := last (splitList ":" (first (splitList "@" (. | default "")))) -}}
+{{- if regexMatch "^[0-9]+([._-]|$)" $tag -}}
+{{- regexFind "^[0-9]+" $tag -}}
+{{- end -}}
+{{- end -}}

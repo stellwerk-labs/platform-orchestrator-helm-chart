@@ -22,6 +22,20 @@ if [ "$(image --set cnpg-databases.cluster.imageName=$own)" != "$own" ]; then
   exit 1
 fi
 
+catalog=$(helm template platform-orchestrator charts/platform-orchestrator \
+  --show-only charts/cnpg-databases/templates/cluster.yaml \
+  --set cnpg-databases.cluster.imageCatalogRef.apiGroup=postgresql.cnpg.io \
+  --set cnpg-databases.cluster.imageCatalogRef.kind=ClusterImageCatalog \
+  --set cnpg-databases.cluster.imageCatalogRef.name=custom-pg \
+  --set cnpg-databases.cluster.imageCatalogRef.major=17)
+grep -q '^  imageCatalogRef:$' <<<"$catalog"
+grep -q '^    major: 17$' <<<"$catalog"
+if grep -q '^  imageName:' <<<"$catalog"; then
+  echo 'An image catalog reference must replace, not accompany, a direct image name' >&2
+  exit 1
+fi
+grep -q '^      log_statement: "none"$' <<<"$catalog"
+
 # An older chart names no image. The operator must then not fall back to its own
 # default, which has a higher major version.
 if ! grep -qF 'POSTGRES_IMAGE_NAME: {{ (readFile "charts/platform-orchestrator/charts/cnpg-databases/values.yaml" | fromYaml).cluster.imageName }}' helmfile.yaml.gotmpl; then

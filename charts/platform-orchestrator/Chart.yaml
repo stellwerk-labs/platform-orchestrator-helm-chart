@@ -6,6 +6,7 @@ version: 0.14.0
 appVersion: "5.1.0"
 
 annotations:
+  stellwerk.io/runner-version: "v3.4.2"
   org.opencontainers.image.source: https://github.com/stellwerk-labs/platform-orchestrator-helm-chart
 
 dependencies:
@@ -24,7 +25,7 @@ dependencies:
     version: "0.1.0"
     condition: cnpg-databases.enabled
   - name: nats
-    version: "2.14.11"
+    version: "2.15.4"
     repository: "https://nats-io.github.io/k8s/helm/charts/"
     condition: nats.enabled
   - name: keycloak

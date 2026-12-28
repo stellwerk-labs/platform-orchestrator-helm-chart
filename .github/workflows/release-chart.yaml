@@ -85,7 +85,7 @@ jobs:
           set -euo pipefail
           helm dependency build charts/platform-orchestrator
           git diff --exit-code -- charts/platform-orchestrator/Chart.lock
-          printf '%s\n' 'eaa200378c27227a99e1224158475111dbaa48dde76b257ee0b05b892aac1b1c  charts/platform-orchestrator/charts/nats-2.14.11.tgz' | sha256sum --check --strict
+          printf '%s\n' 'edb06ed617d148fcb87eb9db6b2fc040181c0745ecfa24b5fc709f03a11f3c33  charts/platform-orchestrator/charts/nats-2.15.4.tgz' | sha256sum --check --strict
           helm lint charts/platform-orchestrator
           mkdir -p dist
           helm package charts/platform-orchestrator --destination dist

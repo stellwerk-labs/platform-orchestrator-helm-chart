@@ -16,9 +16,9 @@ dependencies:
   version: 0.1.0
 - name: nats
   repository: https://nats-io.github.io/k8s/helm/charts/
-  version: 2.14.11
+  version: 2.15.4
 - name: keycloak
   repository: ""
   version: 0.1.2
-digest: sha256:2625bb144208f6a5b9a5e64296c7fb9f94c4549e48e94bf0d69380ae1329bb5a
-generated: "2026-12-22T19:10:57.930285472+01:00"
+digest: sha256:804c5859b854c4c68fc0dc7176645669f0568b1550c4fbcf3c7795105b4500c8
+generated: "2026-12-28T08:19:25.044065881+01:00"

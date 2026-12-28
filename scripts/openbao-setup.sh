@@ -1,169 +1,278 @@
 #!/usr/bin/env bash
 
+# The init response and later credentials are never written to the hook log.
+set +x
 set -euo pipefail
+umask 077
+unset BAO_TOKEN UNSEAL_KEY
 
 NAMESPACE="openbao"
-KEYS_FILE="openbao-keys.json"
+KEYS_FILE="${OPENBAO_KEYS_FILE:-openbao-keys.json}"
+PENDING_KEYS="$KEYS_FILE.pending"
 PLATFORM_NAMESPACE="platform-orchestrator"
 DP_SA="platform-orchestrator-data-plane"
 CP_SA="platform-orchestrator-control-plane"
 AUDIENCE="platform-orchestrator"
-LEADER_POD="openbao-0"
+FIRST_POD="openbao-0"
 
-# Discover all openbao pods from the statefulset
-discover_openbao_pods() {
-  kubectl get pods -n "$NAMESPACE" -l app.kubernetes.io/name=openbao,component=server \
-    -o jsonpath='{.items[*].metadata.name}'
+kubectl_args=(--namespace "$NAMESPACE")
+if [[ -n ${1:-} ]]; then
+  kubectl_args+=(--context "$1")
+fi
+
+# Keep the user's credential-plugin policy and exclude kuberc command
+# defaults that could send a hook to a different cluster than Helm.
+preferences=$(mktemp -d)
+trap 'if [[ -f $preferences/kuberc ]]; then unlink "$preferences/kuberc"; fi; rmdir "$preferences"' EXIT
+script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+KUBERC=$(python3 -B "$script_dir/kubectl_preferences.py" "$preferences")
+export KUBERC
+
+kube() {
+  kubectl "${kubectl_args[@]}" "$@"
+}
+
+fail() {
+  printf 'ERROR: %s\n' "$1" >&2
+  exit 1
 }
 
 bexec_on() {
   local pod="$1"; shift
-  kubectl exec "$pod" -n "$NAMESPACE" -- sh -c "$1"
+  kube --request-timeout=12s exec "$pod" -- "$@"
 }
 
 bexec_token_on() {
-  local pod="$1"; shift
-  kubectl exec "$pod" -n "$NAMESPACE" -- env BAO_TOKEN="$BAO_TOKEN" sh -c "$1"
+  local pod="$1" command="$2"
+  printf '%s\n' "$BAO_TOKEN" | kube --request-timeout=12s exec -i "$pod" -- sh -ec \
+    'IFS= read -r BAO_TOKEN; export BAO_TOKEN; eval "$1"' sh "$command"
 }
 
-# Waits until the status of a pod matches a jq filter. "bao status" exits with 2 while sealed.
+status_on() {
+  local status rc=0
+  status=$(bexec_on "$1" bao status -format=json 2>/dev/null) || rc=$?
+  # OpenBao returns 2 for a sealed server. Transport and malformed responses
+  # never authorize initialization or deletion.
+  [[ $rc == 0 || $rc == 2 ]] || return 1
+  jq -ec 'select((.initialized | type) == "boolean" and (.sealed | type) == "boolean")' <<<"$status"
+}
+
 wait_for_status() {
-  local pod="$1" filter="$2"
-  echo "Waiting for $pod to report $filter..."
-  local i=0
-  while [ $i -lt 60 ]; do
-    if bexec_on "$pod" "bao status -format=json || true" 2>/dev/null | jq -e "$filter" >/dev/null; then
+  local pod="$1" filter="$2" deadline=$((SECONDS + 180)) status
+  while (( SECONDS < deadline )); do
+    if status=$(status_on "$pod") && jq -e "$filter" >/dev/null <<<"$status"; then
+      printf '%s\n' "$status"
       return 0
     fi
     sleep 3
-    i=$((i + 1))
   done
-  echo "ERROR: Timed out waiting for $pod"
+  printf 'ERROR: Timed out waiting for %s to report %s\n' "$pod" "$filter" >&2
   return 1
 }
 
-# Wait for the leader pod first
-wait_for_status "$LEADER_POD" 'has("sealed")'
+# Validate legacy key files as well as an interrupted init response. An existing
+# complete file is authoritative. Open by descriptor so chmod cannot follow a
+# symlink, then durably publish a completed init without replacing a key file.
+check_keys() {
+  python3 - "$1" "$KEYS_FILE" <<'PY'
+import json
+import os
+import stat
+import sys
 
-# Initialize on openbao-0 if needed
-if bexec_on "$LEADER_POD" "bao status -format=json 2>/dev/null || true" | jq -e '.initialized == true' >/dev/null 2>&1; then
-  echo "OpenBao is already initialized"
-
-  if [ ! -f "$KEYS_FILE" ]; then
-    echo "WARNING: OpenBao is initialized but $KEYS_FILE not found. Skipping unseal, restart and configure."
-    echo "If openbao is sealed, you must unseal it manually."
-    exit 0
-  fi
-else
-  if [ -e "$KEYS_FILE" ]; then
-    echo "ERROR: $LEADER_POD reports no data, but $KEYS_FILE belongs to an existing OpenBao."
-    echo "docs/releases/v0.14.0.md describes the recovery. For a new installation, move the file away first."
-    exit 1
-  fi
-
-  echo "Initializing openbao on $LEADER_POD..."
-  KEYS=$(kubectl exec "$LEADER_POD" -n "$NAMESPACE" -- bao operator init \
-    -key-shares=1 \
-    -key-threshold=1 \
-    -format=json)
-  echo "$KEYS" > "$KEYS_FILE"
-  echo "OpenBao initialized. Keys saved to $KEYS_FILE"
-fi
-
-UNSEAL_KEY=$(jq -r '.unseal_keys_b64[0]' "$KEYS_FILE")
-BAO_TOKEN=$(jq -r '.root_token' "$KEYS_FILE")
-
-unseal_pod() {
-  local pod="$1"
-  local sealed
-  sealed=$(bexec_on "$pod" "bao status -format=json 2>/dev/null || true" | jq -r '.sealed')
-  if [ "$sealed" = "true" ]; then
-    echo "Unsealing $pod..."
-    kubectl exec "$pod" -n "$NAMESPACE" -- bao operator unseal "$UNSEAL_KEY"
-    echo "$pod unsealed"
-  else
-    echo "$pod is already unsealed"
-  fi
+source, target = sys.argv[1:]
+try:
+    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as file:
+        info = os.fstat(file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+            raise ValueError
+        os.fchmod(file.fileno(), 0o600)
+        credentials = json.load(file)
+        if not isinstance(credentials, dict):
+            raise ValueError
+        keys = credentials.get("unseal_keys_b64")
+        token = credentials.get("root_token")
+        if not isinstance(keys, list) or len(keys) != 1 or any(
+            not isinstance(value, str) or not value or any(char.isspace() for char in value)
+            for value in (keys[0], token)
+        ):
+            raise ValueError
+        if source != target:
+            os.fsync(file.fileno())
+            os.link(source, target, follow_symlinks=False)
+            directory = os.open(os.path.dirname(target) or ".", os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+                os.unlink(source)
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+except (OSError, ValueError):
+    sys.exit("ERROR: Cannot validate or save the OpenBao key file. See docs/openbao-recovery.md.")
+PY
 }
 
-# Unseal the leader first
-unseal_pod "$LEADER_POD"
+initial_status=$(wait_for_status "$FIRST_POD" true)
+if jq -e '.initialized' >/dev/null <<<"$initial_status"; then
+  if [[ ! -e $KEYS_FILE && ! -L $KEYS_FILE ]]; then
+    [[ -e $PENDING_KEYS ]] || fail "OpenBao is initialized and $KEYS_FILE is missing. Restore your key file before continuing."
+    check_keys "$PENDING_KEYS"
+  fi
+  echo "OpenBao is already initialized"
+else
+  if [[ -e $KEYS_FILE || -L $KEYS_FILE ]]; then
+    fail "$FIRST_POD reports no data, but $KEYS_FILE belongs to an existing OpenBao. See docs/openbao-recovery.md."
+  fi
+  # Reserve a recovery file before sending a state-changing init request.
+  # Keep it on every error: a complete response can be recovered on the next
+  # run and a partial response must be investigated without attempting init.
+  (set -o noclobber; : > "$PENDING_KEYS") 2>/dev/null ||
+    fail "$PENDING_KEYS already exists. Check the interrupted initialization; see docs/openbao-recovery.md."
+  echo "Initializing OpenBao on $FIRST_POD..."
+  if ! bexec_on "$FIRST_POD" bao operator init -key-shares=1 -key-threshold=1 -format=json >"$PENDING_KEYS" 2>/dev/null; then
+    fail "OpenBao initialization did not complete locally. Preserve $PENDING_KEYS and check the server state."
+  fi
+  check_keys "$PENDING_KEYS"
+  echo "OpenBao initialized. Key file saved."
+fi
 
-# Wait and unseal remaining pods
-OPENBAO_PODS=$(discover_openbao_pods)
-for pod in $OPENBAO_PODS; do
-  [ "$pod" = "$LEADER_POD" ] && continue
-  wait_for_status "$pod" .initialized
+check_keys "$KEYS_FILE"
+UNSEAL_KEY=$(jq -er '.unseal_keys_b64[0]' "$KEYS_FILE")
+BAO_TOKEN=$(jq -er '.root_token' "$KEYS_FILE")
+
+unseal_pod() {
+  local pod="$1" status
+  status=$(wait_for_status "$pod" '.initialized == true')
+  if jq -e '.sealed' >/dev/null <<<"$status"; then
+    echo "Unsealing $pod..."
+    if ! printf '%s' "$UNSEAL_KEY" | kube --request-timeout=12s exec -i "$pod" -- bao write -format=json sys/unseal key=- >/dev/null 2>&1; then
+      fail "Unseal failed on $pod. Verify the key file and pod status."
+    fi
+    wait_for_status "$pod" '.initialized == true and .sealed == false' >/dev/null
+  fi
+  kube wait --for=condition=Ready "pod/$pod" --timeout=120s
+}
+
+# Helm does not wait for readiness before the hook. Wait for the StatefulSet
+# controller to publish the revision for the spec Helm just installed.
+generation=$(kube --request-timeout=15s get statefulset openbao -o jsonpath='{.metadata.generation}')
+[[ $generation =~ ^[0-9]+$ ]] || fail "OpenBao StatefulSet generation is unavailable."
+kube wait --for="jsonpath={.status.observedGeneration}=$generation" statefulset/openbao --timeout=120s
+statefulset=$(kube --request-timeout=15s get statefulset openbao -o json)
+[[ $(jq -er '.metadata.generation' <<<"$statefulset") == "$generation" ]] ||
+  fail "OpenBao StatefulSet changed while setup was waiting. Restart setup after the other deployment completes."
+replicas=$(jq -er '.spec.replicas | select(. >= 1)' <<<"$statefulset")
+revision=$(jq -er '.status.updateRevision | select(length > 0)' <<<"$statefulset")
+pods=()
+for ((i = 0; i < replicas; i++)); do
+  pod="openbao-$i"
+  pods+=("$pod")
   unseal_pod "$pod"
 done
 
-# The StatefulSet replaces only deleted pods. Restart those from an older revision, the active one last.
-UPDATE_REVISION=$(kubectl get statefulset openbao -n "$NAMESPACE" -o jsonpath='{.status.updateRevision}')
-for standby_only in "openbao-active!=true," ""; do
-  OUTDATED_PODS=$(kubectl get pods -n "$NAMESPACE" \
-    -l "${standby_only}app.kubernetes.io/name=openbao,component=server,controller-revision-hash!=$UPDATE_REVISION" \
-    -o jsonpath='{.items[*].metadata.name}')
-  for pod in $OUTDATED_PODS; do
-    echo "Restarting $pod..."
-    kubectl delete pod "$pod" -n "$NAMESPACE" --timeout=180s
-    wait_for_status "$pod" 'has("sealed")'
-    unseal_pod "$pod"
-    kubectl wait --for=condition=Ready "pod/$pod" -n "$NAMESPACE" --timeout=120s
+# Find the active server from OpenBao itself. A follower's Kubernetes label can
+# lag behind an election. Raft's server name is the pod hostname even when the
+# raft node ID is generated rather than derived from the pod name.
+wait_for_cluster() {
+  local deadline=$((SECONDS + 180)) pod status raft
+  while (( SECONDS < deadline )); do
+    for pod in "${pods[@]}"; do
+      status=$(status_on "$pod") || continue
+      if ! jq -e '.initialized and (.sealed | not)' >/dev/null <<<"$status"; then
+        continue
+      fi
+      if jq -e '.storage_type == "raft"' >/dev/null <<<"$status"; then
+        jq -e '.is_self == true' >/dev/null <<<"$status" || continue
+        raft=$(bexec_token_on "$pod" 'bao operator raft autopilot state -format=json' 2>/dev/null) || continue
+        if jq -e --argjson replicas "$replicas" '
+          .Healthy == true and (.Servers | length) == $replicas and
+          all(.Servers[]; .Healthy == true) and
+          (.Voters | length) >= (if $replicas == 1 then 1 else 3 end)
+        ' >/dev/null <<<"$raft"; then
+          printf '%s\n' "$pod"
+          return 0
+        fi
+      elif [[ $replicas == 1 ]]; then
+        printf '%s\n' "$pod"
+        return 0
+      fi
+    done
+    sleep 3
   done
+  printf 'ERROR: OpenBao has no active, healthy server with safe quorum. Check raft membership and all replicas.\n' >&2
+  return 1
+}
+
+# Restart one pod at a time and verify it has picked up the intended revision.
+# Before every deletion, choose a standby if any still needs the upgrade.
+while :; do
+  active=$(wait_for_cluster)
+  restart=
+  for pod in "${pods[@]}"; do
+    pod_revision=$(kube --request-timeout=15s get "pod/$pod" -o jsonpath='{.metadata.labels.controller-revision-hash}')
+    [[ -n $pod_revision ]] || fail "Pod $pod has no StatefulSet revision."
+    [[ $pod_revision != "$revision" ]] || continue
+    restart=$pod
+    [[ $pod == "$active" ]] || break
+  done
+  [[ -n $restart ]] || break
+  echo "Restarting $restart..."
+  kube delete pod "$restart" --timeout=180s
+  unseal_pod "$restart"
+  pod_revision=$(kube --request-timeout=15s get "pod/$restart" -o jsonpath='{.metadata.labels.controller-revision-hash}')
+  [[ $pod_revision == "$revision" ]] || fail "$restart did not join the expected StatefulSet revision."
 done
 
-# Configure openbao (openbao-0 forwards writes to the active pod, which it may still have to learn)
-wait_for_status "$LEADER_POD" '.leader_address or .ha_enabled == false'
-echo "Configuring openbao..."
+# A simultaneous Helm change must not make an older rollout report success.
+[[ $(kube --request-timeout=15s get statefulset openbao -o jsonpath='{.metadata.generation}') == "$generation" ]] ||
+  fail "OpenBao StatefulSet changed during setup. Restart setup after the other deployment completes."
 
-if ! bexec_token_on "$LEADER_POD" "bao secrets list -format=json" | jq -e '."secret/"' >/dev/null 2>&1; then
-  bexec_token_on "$LEADER_POD" "bao secrets enable -path=secret kv-v2"
+# Configure only after auth is verified. A failed list is not an absent mount.
+echo "Configuring OpenBao..."
+mounts=$(bexec_token_on "$active" 'bao secrets list -format=json' 2>/dev/null) ||
+  fail "Cannot read OpenBao mounts with the supplied administrative credentials."
+auth=$(bexec_token_on "$active" 'bao auth list -format=json' 2>/dev/null) ||
+  fail "Cannot read OpenBao auth methods with the supplied administrative credentials."
+if ! jq -e 'has("secret/")' >/dev/null <<<"$mounts"; then
+  bexec_token_on "$active" 'bao secrets enable -path=secret kv-v2'
   echo "Enabled KV-v2 engine"
-else
-  echo "KV-v2 engine already enabled"
 fi
-
-if ! bexec_token_on "$LEADER_POD" "bao secrets list -format=json" | jq -e '."transit/"' >/dev/null 2>&1; then
-  bexec_token_on "$LEADER_POD" "bao secrets enable -path=transit transit"
+if ! jq -e 'has("transit/")' >/dev/null <<<"$mounts"; then
+  bexec_token_on "$active" 'bao secrets enable -path=transit transit'
   echo "Enabled Transit engine"
-else
-  echo "Transit engine already enabled"
 fi
-
-if ! bexec_token_on "$LEADER_POD" "bao auth list -format=json" | jq -e '."kubernetes/"' >/dev/null 2>&1; then
-  bexec_token_on "$LEADER_POD" "bao auth enable kubernetes"
+if ! jq -e 'has("kubernetes/")' >/dev/null <<<"$auth"; then
+  bexec_token_on "$active" 'bao auth enable kubernetes'
   echo "Enabled Kubernetes auth"
-else
-  echo "Kubernetes auth already enabled"
 fi
 
-bexec_token_on "$LEADER_POD" "bao write auth/kubernetes/config \
+bexec_token_on "$active" "bao write auth/kubernetes/config \
   kubernetes_host=https://\$KUBERNETES_SERVICE_HOST:\$KUBERNETES_SERVICE_PORT \
   kubernetes_ca_cert=@/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 echo "Configured Kubernetes auth"
 
-bexec_token_on "$LEADER_POD" "bao policy write orchestrator-control-plane - <<EOF
+bexec_token_on "$active" "bao policy write orchestrator-control-plane - <<EOF
 path \"secret/*\" {
   capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"]
 }
 EOF"
 echo "Created orchestrator-control-plane policy"
 
-bexec_token_on "$LEADER_POD" "bao policy write orchestrator-data-plane - <<EOF
+bexec_token_on "$active" "bao policy write orchestrator-data-plane - <<EOF
 path \"secret/*\" {
   capabilities = [\"read\", \"list\"]
 }
 EOF"
 echo "Created orchestrator-data-plane policy"
 
-bexec_token_on "$LEADER_POD" "bao policy write orchestrator-data-plane-transit - <<EOF
+bexec_token_on "$active" "bao policy write orchestrator-data-plane-transit - <<EOF
 path \"transit/*\" {
   capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"]
 }
 EOF"
 echo "Created orchestrator-data-plane-transit policy"
 
-bexec_token_on "$LEADER_POD" "bao write auth/kubernetes/role/orchestrator-control-plane \
+bexec_token_on "$active" "bao write auth/kubernetes/role/orchestrator-control-plane \
   bound_service_account_names=$CP_SA \
   bound_service_account_namespaces=$PLATFORM_NAMESPACE \
   policies=orchestrator-control-plane \
@@ -171,7 +280,7 @@ bexec_token_on "$LEADER_POD" "bao write auth/kubernetes/role/orchestrator-contro
   ttl=1h"
 echo "Created orchestrator-control-plane role"
 
-bexec_token_on "$LEADER_POD" "bao write auth/kubernetes/role/orchestrator-data-plane \
+bexec_token_on "$active" "bao write auth/kubernetes/role/orchestrator-data-plane \
   bound_service_account_names=$DP_SA \
   bound_service_account_namespaces=$PLATFORM_NAMESPACE \
   policies=orchestrator-data-plane,orchestrator-data-plane-transit \

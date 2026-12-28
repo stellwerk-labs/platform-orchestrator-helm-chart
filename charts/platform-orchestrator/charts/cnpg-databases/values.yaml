@@ -5,8 +5,10 @@ enabled: true
 
 # -- Cluster settings
 cluster:
-  # -- PostgreSQL image. A higher major version upgrades the existing data, and there is no way back
+  # -- PostgreSQL image. Keep the existing major version of an installed cluster.
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:c3c5892ccc22ed7767e3ba27dedfe6befe460d4b2a8aaa4b0371c1041b2dc701
+  # -- ImageCatalog or ClusterImageCatalog reference. When set, the chart uses it instead of imageName.
+  imageCatalogRef: {}
   # -- Number of PostgreSQL instances
   instances: 1
   # -- PVC storage size per instance
@@ -47,4 +49,4 @@ postgresql:
   # -- Maximum number of concurrent connections
   maxConnections: "100"
   # -- Statement logging level (none, ddl, mod, all)
-  logStatement: "all"
+  logStatement: "none"
