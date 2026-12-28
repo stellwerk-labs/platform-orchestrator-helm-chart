@@ -37,6 +37,16 @@ metadata:
 spec:
   selfSigned: {}
 """
+POSTGRES_CLUSTER = """\
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  generateName: cnpg-webhook-readiness-
+spec:
+  instances: 1
+  storage:
+    size: 1Gi
+"""
 PROBES = {
     "collector": {
         "manifest": COLLECTOR,
@@ -56,6 +66,15 @@ PROBES = {
         "webhooks": ("webhook.cert-manager.io",),
         "output": "jsonpath={.kind}",
         "expected": "ClusterIssuer",
+    },
+    "postgres-cluster": {
+        "manifest": POSTGRES_CLUSTER,
+        "name": "CloudNativePG Cluster",
+        "kind": "Cluster",
+        "api_version": "postgresql.cnpg.io/v1",
+        "webhooks": ("mcluster.cnpg.io", "vcluster.cnpg.io"),
+        "output": "jsonpath={.kind}",
+        "expected": "Cluster",
     },
 }
 READINESS_TIMEOUT = 120

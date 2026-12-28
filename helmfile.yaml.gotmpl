@@ -203,8 +203,19 @@ releases:
     values:
       - {{ .StateValues.platformOrchestratorValues | toYaml | nindent 8 }}
     {{- $kindGatewayDNS := .StateValues | get "kindGatewayDNS" false }}
-    {{- if or $kindGatewayDNS .StateValues.initialOrgId }}
+    {{- $waitForPostgres := and .StateValues.installPostgres (get "cnpg-databases.enabled" true .StateValues.platformOrchestratorValues) }}
+    {{- if or $waitForPostgres $kindGatewayDNS .StateValues.initialOrgId }}
     hooks:
+      {{- if $waitForPostgres }}
+      - events: ["presync"]
+        command: "python3"
+        showlogs: true
+        args:
+          - "scripts/wait-for-operator-webhook.py"
+          - "cnpg-system"
+          - '{{ `{{ or .Release.KubeContext .Environment.KubeContext }}` }}'
+          - "postgres-cluster"
+      {{- end }}
       {{- if $kindGatewayDNS }}
       # Pods reach the gateway hostnames inside the kind cluster (Deployment admission needs the API's).
       - events: ["postsync"]
