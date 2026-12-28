@@ -8,7 +8,12 @@ collector:
 
   image:
     repository: otel/opentelemetry-collector-contrib
-    tag: "0.144.0"
+    tag: "0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0"
+
+  # -- Control access to the default OTLP receivers. The CNI must enforce NetworkPolicy.
+  ingress:
+    enabled: true
+    namespaces: [platform-orchestrator]
 
   serviceAccount: otel-collector-account
 

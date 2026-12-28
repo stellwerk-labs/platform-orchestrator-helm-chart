@@ -36,7 +36,8 @@ platformOrchestratorValues:
                   requiredDuringSchedulingIgnoredDuringExecution:
                     - labelSelector:
                         matchExpressions:
-                          - key: app.kubernetes.io/name
+                          # Not the name: nats-box has the same one and would take the place of a server.
+                          - key: app.kubernetes.io/component
                             operator: In
                             values:
                               - nats
@@ -56,23 +57,26 @@ vaultValues:
       replicas: 3
       raft:
         enabled: true
-      config: |
-        ui = true
+        config: |
+          ui = true
+          # Services read what another service has just written
+          disable_standby_reads = true
 
-        listener "tcp" {
-          tls_disable = 1
-          address = "[::]:8200"
-          cluster_address = "[::]:8201"
-
-          telemetry {
-            unauthenticated_metrics_access = true
+          listener "tcp" {
+            tls_disable = 1
+            address = "[::]:8200"
+            cluster_address = "[::]:8201"
           }
-        }
 
-        telemetry {
-          disable_hostname = true
-          prometheus_retention_time = "12h"
-        }
+          storage "raft" {
+            path = "/openbao/data"
+
+            retry_join {
+              leader_api_addr = "http://openbao-0.openbao-internal:8200"
+            }
+          }
+
+          service_registration "kubernetes" {}
 
 openTelemetryOperatorValues:
   manager:

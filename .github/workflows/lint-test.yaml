@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - "qa/**"
   pull_request:
   workflow_call:
     inputs:
@@ -32,7 +33,7 @@ jobs:
       - name: Set up Helm
         uses: azure/setup-helm@59b1c81c6280f5abebb1fb1bc585696daa7dfb42 # v5
         with:
-          version: v4.3.0
+          version: v4.3.3
 
       - name: Add NATS chart repository
         run: helm repo add nats https://nats-io.github.io/k8s/helm/charts/
@@ -50,6 +51,9 @@ jobs:
 
       - name: Test GatewayClass external traffic policy
         run: python3 scripts/gatewayclass-external-traffic-policy-contract_test.py
+
+      - name: Test the Envoy Gateway CRD upgrade check
+        run: python3 -B scripts/check-envoy-gateway-crds_test.py
 
       - name: Test runner gateway contract
         run: bash scripts/runner-gateway_test.sh
@@ -92,6 +96,29 @@ jobs:
 
       - name: Test the gateway hostnames inside the local kind cluster
         run: bash scripts/kind-gateway-dns_test.sh
+
+      - name: Test the OpenBao upgrade restart
+        run: bash scripts/openbao-setup_test.sh
+
+      - name: Check Collector readiness on production upgrades
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/collector-contract-bin"
+          mkdir "$bin"
+          curl --proto '=https' --tlsv1.2 -fsSLo "$bin/helmfile.tar.gz" https://github.com/helmfile/helmfile/releases/download/v1.9.0/helmfile_1.9.0_linux_amd64.tar.gz
+          curl --proto '=https' --tlsv1.2 -fsSLo "$bin/kubectl" https://dl.k8s.io/release/v1.36.4/bin/linux/amd64/kubectl
+          printf '%s  %s\n' \
+            8508bb7791ec5e934810f41f5d4919677819723499153245d182294c103ba563 "$bin/helmfile.tar.gz" \
+            8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a "$bin/kubectl" | sha256sum --check --strict
+          tar -xf "$bin/helmfile.tar.gz" -C "$bin" helmfile
+          chmod +x "$bin/kubectl"
+          PATH="$bin:$PATH" python3 scripts/helmfile-collector-readiness_test.py
+
+      - name: Test the Vault mount upgrade guard
+        run: python3 scripts/vault-mount-upgrade-contract_test.py
+
+      - name: Test the PostgreSQL image
+        run: bash scripts/postgres-image-contract_test.sh
 
       - name: Test offline plugin entitlement configuration
         run: bash scripts/plugin-entitlements-contract_test.sh

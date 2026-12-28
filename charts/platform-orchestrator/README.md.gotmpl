@@ -2,9 +2,9 @@
 
 {{ template "chart.description" . }}
 
-Chart `0.13.2` pins Control Plane `5.0.2`, Data Plane `5.0.2`, IAM `2.9.1`,
-Runner `3.4.1`, Console `1.8.0` and Keycloak `26.8.4`. See the
-[release notes](../../docs/releases/v0.13.2.md) for upgrade and rollback steps.
+Chart `0.14.0` pins Control Plane `5.1.0`, Data Plane `5.1.0`, IAM `2.9.1`,
+Runner `3.4.2`, Console `1.9.0` and Keycloak `26.8.4`. See the
+[release notes](../../docs/releases/v0.14.0.md) for upgrade and rollback steps.
 Provider retirement requires explicit activation. See the
 [activation guide](../../docs/provider-retirement.md).
 
@@ -223,14 +223,15 @@ there, as the guide shows.
 - Helm 3.14 or later
 - [cert-manager](https://cert-manager.io/) (for TLS certificates)
 - [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) and a gateway controller (e.g., Envoy Gateway).
-  Chart 0.13.0 is tested with Envoy Gateway v1.9.3. The HTTP to HTTPS redirect
+  The Helmfile installs Envoy Gateway v1.10.1 with Envoy Proxy v1.40.2. The HTTP to HTTPS redirect
   requires status 308 support. On v1.6.1, Envoy rejects the redirect route and
   returns 404 for unmatched plain HTTP requests. HTTPS routes still serve
   traffic. The historical v1.8.0 release also passed the redirect and Console
   and Keycloak HTTP-01 checks on kind Kubernetes v1.35.0 (arm64) with
   cert-manager v1.19.2. The v1.8 line is end of life.
-- [CloudNativePG Operator](https://cloudnative-pg.io/) (if using the in-cluster PostgreSQL)
-- OpenBao (external dependency, Vault-compatible)
+- [CloudNativePG Operator](https://cloudnative-pg.io/) (if using the in-cluster PostgreSQL).
+  Chart 0.14.0 is tested with v1.31.0.
+- OpenBao or HashiCorp Vault (external dependency), see [Use your own Vault](../../docs/external-vault.md)
 
 ## Installation
 

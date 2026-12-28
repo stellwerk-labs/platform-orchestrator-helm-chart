@@ -80,3 +80,18 @@ Pause Ready does not prove no Rollout is open. Drain Ready additionally needs no
 
 - An exact cert-manager solver route can outrank the redirect and still inherit the Gateway's external authentication. Check the HTTP response, the ACME order and the actual certificate served by the Gateway.
 - Envoy Gateway may publish port `80` while it waits for the TLS Secret. Start the ACME check before the initial certificate exists and verify port `443` after the certificate is ready.
+
+## 2026-12-22: OpenBao upgrades and dependencies
+
+- A green Helm upgrade says nothing about the OpenBao version that runs. Check the label `openbao-version`.
+- After a step-down it takes some seconds until a Pod has the label `openbao-active=true` again. A snapshot in that time fails and leaves an empty file.
+- Tokens issued before a snapshot is restored are invalid afterwards. The services keep them until the next renewal, so restart them.
+- `helm upgrade --reuse-values` also keeps the old chart defaults, image pins included. Use `--reset-then-reuse-values`.
+- Generate `README.md` with `LC_ALL=C.UTF-8`. This corrects the entry that names `en_US.UTF-8`, which reorders table rows.
+
+## 2026-12-23: CloudNativePG 1.31.0 and PostgreSQL 18.7
+
+- The operator webhook writes its default image into a Cluster that names none. Removing `imageName` from a chart therefore means the default of the operator, and can start a major upgrade.
+- Operator `1.31` sets `automountServiceAccountToken: false` on the service account of a Cluster. Operator `1.28` does not set it back, so its database Pods crash.
+- CloudNativePG does not replace a database Pod that crashes. After the cause is fixed, delete the Pod.
+- Helm 4 applies on the server side. A field that somebody changed with `kubectl patch` stops the deployment with a conflict, unless the value is the same.

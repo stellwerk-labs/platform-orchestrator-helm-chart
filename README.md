@@ -2,10 +2,9 @@
 
 Helm charts to install and operate Platform Orchestrator in Kubernetes.
 
-Chart `0.12.4` pins Runner `3.3.1`, which fixes GO-2026-6974 and GO-2026-6278
-in its bundled Infracost, next to Control Plane `4.1.2`, Data Plane `4.4.2` and
-IAM `2.8.2`. See the [release notes](docs/releases/v0.12.4.md) for the
-compatible component set and the retained upgrade requirements.
+Each chart version pins one tested set of component versions. The
+[chart README](charts/platform-orchestrator/README.md) names them, the
+[release notes](docs/releases) describe the upgrade.
 
 ## Charts
 
@@ -41,14 +40,13 @@ OR (which is the same):
 make setup-local
 ````
 
-For `local` and `default` deployments with OpenTelemetry enabled, use the Make
-targets or run `scripts/helmfile-sync.sh` with your usual Helmfile arguments.
-Set the target with `--kubeconfig`, `KUBECONFIG`, or `--kube-context` so Helm
-and the Collector readiness probe use the same cluster. The probe requires
-Python 3. A direct `helmfile sync` can apply prerequisites before the Collector
-hook refuses to run. Use `helmfile template` for read-only rendering.
-The probe uses the selected kubeconfig and honors kuberc credential plugin
-restrictions. Its command options come from the deployment entry point.
+Use the Make targets or run `scripts/helmfile-sync.sh` with your usual
+Helmfile arguments. Set the target with `--kubeconfig`, `KUBECONFIG`, or
+`--kube-context` so Helm, the Envoy CRD check and the operator readiness probes
+use the same cluster. The checks require Python 3 and honor kuberc
+credential plugin restrictions. A direct `helmfile sync` can apply prerequisites
+before a readiness probe refuses to run. Use `helmfile template` for read-only
+rendering.
 With active kuberc preferences, the probe requires kubectl `1.35` or later.
 Kubectl `1.34` can run the probe when no preferences are active.
 

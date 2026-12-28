@@ -4,6 +4,7 @@
 test-credentials.json
 kubeconfig.yaml
 openbao-keys.json
+openbao-keys.json.pending
 .claude/settings.local.json
 
 # Local environment and secrets
@@ -26,3 +27,5 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+__pycache__/

@@ -14,6 +14,26 @@ from urllib.request import Request, urlopen
 REPOSITORY = "stellwerk-labs/platform-orchestrator-helm-chart"
 OCI_REPOSITORY = "stellwerk-labs/charts/platform-orchestrator"
 SHA = re.compile(r"[0-9a-f]{40}")
+RUNNER_REPOSITORY = "ghcr.io/stellwerk-labs/platform-orchestrator-runner"
+
+
+def validate_runner_pins(version, values):
+    gateway = values["runnerGateway"]["image"]
+    expected_prefix = RUNNER_REPOSITORY + ":" + version + "@sha256:"
+    gateway_image = gateway["repository"] + ":" + gateway["tag"]
+    job_image = values["data-plane"]["config"]["RUNNER_IMAGE"]
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9a-z.]+)?", version):
+        raise ValueError("a Runner release version is required in Chart.yaml annotations")
+    if (re.fullmatch(re.escape(expected_prefix) + r"[0-9a-f]{64}", gateway_image) is None
+            or gateway_image != job_image):
+        raise ValueError("the Runner Gateway and default Deployment Job must use the same pinned Runner release")
+    if (values["global"].get("config", {}).get("RUNNER_IMAGE") is not None
+            or any("RUNNER_IMAGE" in profile.get("config", {})
+                   for profile in values["data-plane"].get("configurationProfiles", {}).values())
+            or any(variable["name"] == "RUNNER_IMAGE" for variable in values["data-plane"].get("env", []))):
+        raise ValueError("a stock Data Plane override would shadow the default Runner image")
+    if values["messagingBootstrap"]["image"] not in ("", gateway_image):
+        raise ValueError("the stock JetStream bootstrap Job must use the same pinned Runner release")
 
 
 def validate_identity(expected, head, local_tag, remote_tag):
@@ -106,7 +126,8 @@ def main():
     parser.add_argument("--check-unpublished", action="store_true")
     args = parser.parse_args()
     validate_identity(args.sha, args.sha, args.sha, args.sha)
-    chart = Path("charts/platform-orchestrator/Chart.yaml").read_text()
+    chart_dir = Path("charts/platform-orchestrator")
+    chart = (chart_dir / "Chart.yaml").read_text()
     versions = re.findall(r"^version: ([^\s]+)$", chart, re.M)
     if len(versions) != 1:
         raise ValueError("Chart.yaml must contain exactly one unquoted chart version")
@@ -123,6 +144,9 @@ def main():
     spec = importlib.util.spec_from_file_location("sync_api_paths", Path(__file__).with_name("sync-api-paths.py"))
     sync = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sync)
+    metadata = sync.load(chart.encode())
+    validate_runner_pins(metadata["annotations"]["stellwerk.io/runner-version"],
+                         sync.load((chart_dir / "values.yaml").read_bytes()))
     pins = sync.pinned_images()
     validate_api_path_snapshots(sync.unpinned(pins, {component: sync.snapshot_source(component) for component in pins}))
     if args.check_unpublished:

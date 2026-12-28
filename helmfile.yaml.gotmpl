@@ -16,16 +16,33 @@ repositories:
     url: https://openbao.github.io/openbao-helm
   - name: opentelemetry-operator
     url: https://open-telemetry.github.io/opentelemetry-helm-charts
+  # a dependency of charts/platform-orchestrator
+  - name: nats
+    url: https://nats-io.github.io/k8s/helm/charts/
 
 releases:
   - name: envoy-gateway
     namespace: envoy-gateway-system
     createNamespace: true
     chart: oci://docker.io/envoyproxy/gateway-helm
-    version: "v1.9.3"
+    version: "v1.10.1"
     installed: {{ .StateValues.installEnvoyGateway }}
     wait: true
     timeout: 300
+    values:
+      - global:
+          images:
+            envoyGateway:
+              image: "docker.io/envoyproxy/gateway:v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd"
+    {{- if .StateValues.installEnvoyGateway }}
+    hooks:
+      - events: ["presync"]
+        command: "python3"
+        showlogs: true
+        args:
+          - "scripts/check-envoy-gateway-crds.py"
+          - '{{ `{{ or .Release.KubeContext .Environment.KubeContext }}` }}'
+    {{- end }}
 
   - name: gatewayclass
     namespace: envoy-gateway-system
@@ -42,22 +59,42 @@ releases:
     namespace: cnpg-system
     createNamespace: true
     chart: cnpg/cloudnative-pg
-    version: "0.27.0"
+    version: "0.30.0"
     installed: {{ .StateValues.installPostgres }}
     wait: true
     timeout: 600
+    values:
+      - config:
+          data:
+            # Keep PostgreSQL 18 with native Barman tools for clusters that depend on the operator default.
+            POSTGRES_IMAGE_NAME: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:0da7b865df2a9fdc1f62db9c919c9ba3598aa817e76f45d4eff7b5f457e6bb61
 
   - name: cert-manager
     namespace: cert-manager
     createNamespace: true
     chart: oci://quay.io/jetstack/charts/cert-manager
-    version: "v1.19.2"
+    version: "v1.22.0"
     installed: {{ .StateValues.installCertManager }}
     wait: true
     timeout: 600
     set:
       - name: crds.enabled
         value: true
+    values:
+      - image:
+          digest: sha256:cf1702d844d598bb53e8a4dd4effe4f841b3794859283f82fb8f450dd0e46802
+        webhook:
+          image:
+            digest: sha256:22153db422d5069ee492b77d62891e4b8b9ab9dd11f18eaee0ff24d4af89ee5b
+        cainjector:
+          image:
+            digest: sha256:bdadc8b553f396f148ad62586b573f8faf47a1e4fc4891114374e1ac387aa7ca
+        startupapicheck:
+          image:
+            digest: sha256:311055fc234654f6a1fa2d2ab3056e4e50c78bd5bad8874122da53ff19cb151b
+        acmesolver:
+          image:
+            digest: sha256:e2ee200a9dbff9adc03965c64177513412deae42f7a5b838f75567b58c5b9cbb
 
   - name: keycloak-operator
     namespace: keycloak
@@ -71,17 +108,22 @@ releases:
     namespace: openbao
     createNamespace: true
     chart: openbao/openbao
-    version: "0.18.0"
+    version: "0.30.9"
     installed: {{ .StateValues.installVault }}
-    wait: true
+    # The setup hook waits for health after initializing or unsealing the Pods.
+    wait: false
     timeout: 300
     values:
+      - server:
+          podManagementPolicy: Parallel
       - {{ .StateValues.vaultValues | toYaml | nindent 8 }}
     hooks:
       - events: ["postsync"]
         command: "bash"
+        showlogs: true
         args:
           - "scripts/openbao-setup.sh"
+          - '{{ `{{ or .Release.KubeContext .Environment.KubeContext }}` }}'
 
   - name: cluster-issuer
     namespace: cert-manager
@@ -89,12 +131,23 @@ releases:
     installed: {{ .StateValues.installCertManager }}
     needs:
       - cert-manager/cert-manager
+    {{- if .StateValues.installCertManager }}
+    hooks:
+      - events: ["presync"]
+        command: "python3"
+        showlogs: true
+        args:
+          - "scripts/wait-for-operator-webhook.py"
+          - '{{ `{{ or .Namespace "cert-manager" }}` }}'
+          - '{{ `{{ or .Release.KubeContext .Environment.KubeContext }}` }}'
+          - "cluster-issuer"
+    {{- end }}
 
   - name: opentelemetry-operator
     namespace: opentelemetry-operator-system
     createNamespace: true
     chart: opentelemetry-operator/opentelemetry-operator
-    version: "0.105.0"
+    version: "0.132.0"
     installed: {{ .StateValues.installOpenTelemetry }}
     wait: true
     timeout: 600
@@ -114,7 +167,7 @@ releases:
       - opentelemetry-operator-system/opentelemetry-operator
     values:
       - {{ .StateValues.openTelemetryValues | toYaml | nindent 8 }}
-    {{- if and .StateValues.installOpenTelemetry (get "enabled" true .StateValues.openTelemetryValues) (has .Environment.Name (list "default" "local")) }}
+    {{- if and .StateValues.installOpenTelemetry (get "enabled" true .StateValues.openTelemetryValues) }}
     hooks:
       - events: ["presync"]
         command: "python3"
@@ -150,8 +203,19 @@ releases:
     values:
       - {{ .StateValues.platformOrchestratorValues | toYaml | nindent 8 }}
     {{- $kindGatewayDNS := .StateValues | get "kindGatewayDNS" false }}
-    {{- if or $kindGatewayDNS .StateValues.initialOrgId }}
+    {{- $waitForPostgres := and .StateValues.installPostgres (get "cnpg-databases.enabled" true .StateValues.platformOrchestratorValues) }}
+    {{- if or $waitForPostgres $kindGatewayDNS .StateValues.initialOrgId }}
     hooks:
+      {{- if $waitForPostgres }}
+      - events: ["presync"]
+        command: "python3"
+        showlogs: true
+        args:
+          - "scripts/wait-for-operator-webhook.py"
+          - "cnpg-system"
+          - '{{ `{{ or .Release.KubeContext .Environment.KubeContext }}` }}'
+          - "postgres-cluster"
+      {{- end }}
       {{- if $kindGatewayDNS }}
       # Pods reach the gateway hostnames inside the kind cluster (Deployment admission needs the API's).
       - events: ["postsync"]

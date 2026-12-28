@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Contract tests for the actual chart release validator and workflow."""
 import importlib.util
+import copy
 from pathlib import Path
 import re
 import shutil
@@ -54,6 +55,42 @@ class ReleaseIdentityTests(unittest.TestCase):
             with self.subTest(tag=tag):
                 result = subprocess.run(["bash", script, tag, "0.7.0-rc.1"], capture_output=True)
                 self.assertNotEqual(result.returncode, 0)
+
+
+class RunnerPinTests(unittest.TestCase):
+    VERSION = "v3.4.2"
+    REPOSITORY = "ghcr.io/stellwerk-labs/platform-orchestrator-runner"
+    TAG = VERSION + "@sha256:" + "a" * 64
+    IMAGE = REPOSITORY + ":" + TAG
+    VALUES = {"runnerGateway": {"image": {"repository": REPOSITORY, "tag": TAG}},
+              "data-plane": {"config": {"RUNNER_IMAGE": IMAGE}}, "global": {"config": {}},
+              "messagingBootstrap": {"image": ""}}
+
+    def test_gateway_deployment_job_and_bootstrap_share_the_release(self):
+        PREFLIGHT.validate_runner_pins(self.VERSION, self.VALUES)
+
+    def test_wrong_version_or_job_image_refuses_publication(self):
+        with self.assertRaises(ValueError):
+            PREFLIGHT.validate_runner_pins("v3.4.3", self.VALUES)
+        for stale in (self.IMAGE.replace("v3.4.2", "v3.4.1"), self.IMAGE[:-1] + "b",
+                      self.REPOSITORY + ":" + self.VERSION):
+            values = copy.deepcopy(self.VALUES)
+            values["data-plane"]["config"]["RUNNER_IMAGE"] = stale
+            with self.subTest(stale=stale), self.assertRaises(ValueError):
+                PREFLIGHT.validate_runner_pins(self.VERSION, values)
+
+    def test_config_map_or_environment_cannot_shadow_the_stock_pin(self):
+        global_override = copy.deepcopy(self.VALUES)
+        global_override["global"]["config"]["RUNNER_IMAGE"] = "shadow"
+        profile_override = copy.deepcopy(self.VALUES)
+        profile_override["data-plane"]["configurationProfiles"] = {"test": {"config": {"RUNNER_IMAGE": "shadow"}}}
+        env_override = copy.deepcopy(self.VALUES)
+        env_override["data-plane"]["env"] = [{"name": "RUNNER_IMAGE", "value": "shadow"}]
+        bootstrap_override = copy.deepcopy(self.VALUES)
+        bootstrap_override["messagingBootstrap"]["image"] = "natsio/nats-box:0.20.2"
+        for values in (global_override, profile_override, env_override, bootstrap_override):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                PREFLIGHT.validate_runner_pins(self.VERSION, values)
 
 
 class RouteCoverageSnapshotTests(unittest.TestCase):
@@ -173,16 +210,16 @@ class WorkflowContractTests(unittest.TestCase):
             workflow = (ROOT / ".github/workflows" / name).read_text()
             self.assertEqual(workflow.count("uses: azure/setup-helm@"), 1)
             self.assertIn("uses: azure/setup-helm@59b1c81c6280f5abebb1fb1bc585696daa7dfb42 # v5\n"
-                          "        with:\n          version: v4.3.0", workflow)
+                          "        with:\n          version: v4.3.3", workflow)
 
     def test_original_nats_archive_and_bitflip_through_actual_publication_guard(self):
         release = self.jobs["release"]
         checksum = next(line.strip() for line in release.splitlines() if "sha256sum --check --strict" in line)
-        self.assertIn("eef3229caa732b4c1a2f5da990d4fa142504acd44145c71a39cfc4caefd85e00", checksum)
+        self.assertIn("edb06ed617d148fcb87eb9db6b2fc040181c0745ecfa24b5fc709f03a11f3c33", checksum)
         self.assertLess(release.index("helm dependency build"), release.index(checksum))
         self.assertLess(release.index("git diff --exit-code -- charts/platform-orchestrator/Chart.lock"), release.index(checksum))
         self.assertLess(release.index(checksum), release.index("helm package"))
-        relative = Path("charts/platform-orchestrator/charts/nats-2.14.0.tgz")
+        relative = Path("charts/platform-orchestrator/charts/nats-2.15.4.tgz")
         original = ROOT / relative
         self.assertTrue(original.is_file() and not original.is_symlink())
         with tempfile.TemporaryDirectory(prefix="chart-release-nats-") as directory:

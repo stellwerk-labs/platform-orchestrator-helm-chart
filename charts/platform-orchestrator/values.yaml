@@ -29,7 +29,7 @@ control-plane:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-cp`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-cp
     # -- Image tag
-    tag: v5.0.2@sha256:a1e23752ca3c3d10842b0502bb77085c278a44ba3711b96e94c50373dced97c0
+    tag: v5.1.0@sha256:24efb76d40f3f694df1964211464df75cd81d84256cc3658b35a85990541b6dc
 
   # -- Configuration environment variables (injected via ConfigMap)
   config:
@@ -156,7 +156,7 @@ data-plane:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-dp`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-dp
     # -- Image tag
-    tag: v5.0.2@sha256:45e0b9b561912f81c886bc2c364ff36b393f2904a9c378784b428f85cf5589e9
+    tag: v5.1.0@sha256:190971fea11196df68d005e6531e6a619a2c7d2a62ef06dd89f9848b9784d284
 
   # -- Service configuration
   service:
@@ -166,7 +166,7 @@ data-plane:
   # -- Configuration environment variables (injected via ConfigMap)
   config:
     # -- Runner image used for deployments. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-runner:vX.Y.Z`
-    RUNNER_IMAGE: ghcr.io/stellwerk-labs/platform-orchestrator-runner:v3.4.1@sha256:39995d669098675e9bf3a9f2fdba68e15719ebe95b4b64baa1ca769847891791
+    RUNNER_IMAGE: ghcr.io/stellwerk-labs/platform-orchestrator-runner:v3.4.2@sha256:02b9ff97a225bf5e69eeb939fee476804182e3c3a10eb97af8541dcfad735f75
     # -- Internal data plane hostname (headless service FQDN)
     # Format: <headless svc name>.<namespace>.svc.cluster.local
     INTERNAL_DATAPLANE_HOSTNAME: platform-orchestrator-data-plane.platform-orchestrator.svc.cluster.local
@@ -187,6 +187,8 @@ data-plane:
     VAULT_AUTH: "kubernetes:platform-orchestrator-data-plane:platform-orchestrator"
     # -- Vault role for the data plane
     VAULT_ROLE: "orchestrator-data-plane"
+    # -- Path of the Vault Transit engine, without outer slashes. Existing ciphertext stays bound to its engine
+    VAULT_TRANSIT_MOUNT: transit
     # -- OpenTelemetry collector endpoint
     OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-agent-collector.opentelemetry.svc.cluster.local:4317"
     # -- NATS endpoint used for durable deployment and runner messages
@@ -327,7 +329,7 @@ runnerGateway:
   replicaCount: 2
   image:
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-runner
-    tag: v3.4.1@sha256:39995d669098675e9bf3a9f2fdba68e15719ebe95b4b64baa1ca769847891791
+    tag: v3.4.2@sha256:02b9ff97a225bf5e69eeb939fee476804182e3c3a10eb97af8541dcfad735f75
     pullPolicy: IfNotPresent
   service:
     port: 8080
@@ -509,7 +511,7 @@ console:
     # -- Image repository. Prepend repository hostname and path as per your setup, e.g. `my-registry.example.com/orchestrator/platform-orchestrator-frontend`
     repository: ghcr.io/stellwerk-labs/platform-orchestrator-frontend
     # -- Image tag
-    tag: v1.8.0@sha256:5de84243d1aa6a48ee7f3917d5c1ab80a1a59a0f8e4d13101d12bf97276961fc
+    tag: v1.9.0@sha256:38b7fed4c3455d3ea0108965e94c77bb48d85712a217c67cc865a40d5fdaf913
 
   # -- Configuration environment variables (injected via ConfigMap)
   config:
@@ -551,10 +553,10 @@ nats:
         token: << $NATS_AUTH_TOKEN >>
   container:
     image:
-      # -- Official NATS server image, pinned to the supported 2.14 patch.
+      # -- Official NATS server image with only the server binary and default configuration.
       repository: nats
-      tag: 2.14.9-alpine
-      digest: sha256:127c5ccbc538a93f53ebb19461dc193130df386c2d6dab8199661a28a30d85bd
+      tag: 2.15.4-scratch
+      digest: sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
     env:
       NATS_AUTH_TOKEN:
         valueFrom:
@@ -569,10 +571,19 @@ nats:
         cpu: "1"
         memory: 1Gi
 
+  # Keep configuration changes on the StatefulSet rollout path.
+  podTemplate:
+    configChecksumAnnotation: true
+  reloader:
+    enabled: false
+  natsBox:
+    enabled: false
+
 messagingBootstrap:
   # -- Provision immutable JetStream streams and the encrypted runner-log object bucket.
   enabled: true
-  image: natsio/nats-box:0.19.5
+  # -- Defaults to the Runner Gateway image. Override with a Runner image that supports platform-nats-bootstrap.
+  image: ""
   replicas: 1
   maxBytes:
     events: "1073741824"
@@ -593,6 +604,10 @@ keycloak:
 # Global values are shared across all subcharts. They control cross-cutting
 # concerns like networking, TLS, service discovery, and shared credentials.
 global:
+  vaultMigration:
+    # -- Exact static Vault mount changes acknowledged after entering the separate maintenance window.
+    acknowledgedMountChanges: {}
+
   # -- List of image pull secrets for private registries
   # Example:
   #   imagePullSecrets:
@@ -662,6 +677,10 @@ global:
     IAM_URL: http://platform-orchestrator-iam:8080
     # -- Vault URL for secret management
     VAULT_URL: http://openbao.openbao:8200
+    # -- Path of the Vault auth method (type kubernetes or jwt), without outer slashes
+    VAULT_AUTH_MOUNT: kubernetes
+    # -- Path of the Vault KV v2 engine, without outer slashes. Existing secrets are not moved
+    VAULT_KV_MOUNT: secret
     # -- NATS endpoint shared by the control plane, data plane, and IAM service
     NATS_URL: nats://platform-orchestrator-nats:4222
 

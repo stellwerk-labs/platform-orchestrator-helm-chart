@@ -1,12 +1,53 @@
 {{- if .Values.enabled }}
+{{- $name := include "cnpg-databases.fullname" . }}
+{{- $imageName := .Values.cluster.imageName }}
+{{- $catalog := .Values.cluster.imageCatalogRef | default dict }}
+{{- if .Release.IsUpgrade }}
+{{- with (lookup "postgresql.cnpg.io/v1" "Cluster" .Release.Namespace $name) }}
+{{- $currentCatalog := .spec.imageCatalogRef | default dict }}
+{{- if and $currentCatalog (not $catalog) }}
+  {{- fail (printf "%s uses an image catalog; keep cluster.imageCatalogRef in the upgrade values" $name) }}
+{{- end }}
+{{- $currentImage := coalesce (dig "status" "pgDataImageInfo" "image" "" .) .spec.imageName }}
+{{- $currentMajor := coalesce (dig "status" "pgDataImageInfo" "majorVersion" 0 .) $currentCatalog.major (include "cnpg-databases.imageMajor" $currentImage) | int }}
+{{- $targetMajor := coalesce $catalog.major (include "cnpg-databases.imageMajor" $imageName) | int }}
+{{- if or (eq $currentMajor 0) (eq $targetMajor 0) (ne $currentMajor $targetMajor) }}
+  {{- fail (printf "%s PostgreSQL major version %d cannot be replaced with %d by this chart upgrade; keep the existing major version" $name $currentMajor $targetMajor) }}
+{{- end }}
+{{- if and (not $catalog) (hasPrefix "ghcr.io/cloudnative-pg/postgresql:" $imageName) (contains "-standard-trixie" $imageName) }}
+  {{- $compatibleOperand := "^ghcr\\.io/cloudnative-pg/postgresql:18([.][0-9]+)?(-[0-9]+)?-(system|standard)-trixie(@sha256:[0-9a-f]{64})?$" }}
+  {{- $desiredImage := .spec.imageName | default $currentImage }}
+  {{- if not (and (regexMatch $compatibleOperand $currentImage) (regexMatch $compatibleOperand $desiredImage)) }}
+    {{- fail (printf "%s uses a PostgreSQL operand outside the supported System-to-Standard transition; keep its image in the upgrade values" $name) }}
+  {{- end }}
+  {{- $barmanError := printf "%s uses native Barman Cloud; keep its Barman-capable operand in the upgrade values or migrate the backup and recovery configuration first" $name }}
+  {{- if hasKey (.spec.backup | default dict) "barmanObjectStore" }}
+    {{- fail $barmanError }}
+  {{- end }}
+  {{- range .spec.externalClusters }}
+    {{- if hasKey . "barmanObjectStore" }}
+      {{- fail $barmanError }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: {{ include "cnpg-databases.fullname" . }}
+  name: {{ $name }}
   labels:
     {{- include "cnpg-databases.labels" . | nindent 4 }}
 spec:
+  {{- if $catalog }}
+  imageCatalogRef:
+    {{- toYaml $catalog | nindent 4 }}
+  {{- else }}
+  imageName: {{ $imageName }}
+  {{- end }}
   instances: {{ .Values.cluster.instances }}
+  # The services keep connections open. A smart shutdown would wait for them and refuse new ones until it times out.
+  smartShutdownTimeout: 0
 
   bootstrap:
     initdb:

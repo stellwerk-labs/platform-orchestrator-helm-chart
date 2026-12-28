@@ -1,0 +1,31 @@
+{{- if and .Values.enabled .Values.collector.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Values.collector.name }}-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ printf "%s.%s" .Release.Namespace .Values.collector.name | quote }}
+      app.kubernetes.io/component: opentelemetry-collector
+  policyTypes: [Ingress]
+  ingress:
+    {{- with .Values.collector.ingress.namespaces }}
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  {{- toYaml . | nindent 18 }}
+      ports:
+        - port: otlp-grpc
+          protocol: TCP
+        - port: otlp-http
+          protocol: TCP
+    {{- end }}
+    # Keep Collector metrics available to existing scrapers.
+    - ports:
+        - port: metrics
+          protocol: TCP
+{{- end }}
