@@ -31,6 +31,7 @@ spec:
 """
 READINESS_TIMEOUT = 120
 RETRY_INTERVAL = 3
+OPERATOR_NAMESPACE = "opentelemetry-operator-system"
 
 
 def retryable(error):
@@ -61,6 +62,12 @@ def wait_for_collector(command, namespace, deadline):
                 print(f"OpenTelemetry Collector admission is ready in {namespace}")
                 return 0
             failure = "Collector dry-run did not receive the webhook default spec.upgradeStrategy=automatic"
+        elif (namespace == "opentelemetry" and failure.startswith("Error from server (NotFound):")
+              and failure.endswith(f'namespaces "{namespace}" not found')):
+            # Helm creates the Collector namespace after presync on a fresh install.
+            namespace = OPERATOR_NAMESPACE
+            command[2] = namespace
+            continue
         elif not retryable(failure):
             print(failure, file=sys.stderr)
             return 1

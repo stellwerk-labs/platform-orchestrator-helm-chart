@@ -97,6 +97,20 @@ jobs:
       - name: Test the OpenBao upgrade restart
         run: bash scripts/openbao-setup_test.sh
 
+      - name: Check Collector readiness on production upgrades
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/collector-contract-bin"
+          mkdir "$bin"
+          curl --proto '=https' --tlsv1.2 -fsSLo "$bin/helmfile.tar.gz" https://github.com/helmfile/helmfile/releases/download/v1.9.0/helmfile_1.9.0_linux_amd64.tar.gz
+          curl --proto '=https' --tlsv1.2 -fsSLo "$bin/kubectl" https://dl.k8s.io/release/v1.36.4/bin/linux/amd64/kubectl
+          printf '%s  %s\n' \
+            8508bb7791ec5e934810f41f5d4919677819723499153245d182294c103ba563 "$bin/helmfile.tar.gz" \
+            8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a "$bin/kubectl" | sha256sum --check --strict
+          tar -xf "$bin/helmfile.tar.gz" -C "$bin" helmfile
+          chmod +x "$bin/kubectl"
+          PATH="$bin:$PATH" python3 scripts/helmfile-collector-readiness_test.py
+
       - name: Test the Vault mount upgrade guard
         run: python3 scripts/vault-mount-upgrade-contract_test.py
 

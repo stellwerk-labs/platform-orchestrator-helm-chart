@@ -71,10 +71,13 @@ class CollectorTargetContract(unittest.TestCase):
                 return subprocess.run([binary, *arguments], cwd=temporary, env=settings,
                                       text=True, capture_output=True, timeout=30)
 
-            result = invoke("helmfile", *helmfile, "--kubeconfig", str(temporary / "second config"), *sync)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("scripts/helmfile-sync.sh", result.stderr)
-            self.assertFalse(first.requests or second.requests)
+            for environment in ("local", "production"):
+                with self.subTest(environment=environment):
+                    environment_args = [environment if value == "local" else value for value in helmfile]
+                    result = invoke("helmfile", *environment_args, "--kubeconfig", str(temporary / "second config"), *sync)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("scripts/helmfile-sync.sh", result.stderr)
+                    self.assertFalse(first.requests or second.requests)
 
             for config_args, expected, other in (
                 (["--kubeconfig", "second config"], second, first),
