@@ -1,10 +1,11 @@
-"""Exercise the local Collector gate with real Helmfile and kubectl 1.35+ clients."""
+"""Exercise the admission gates with real Helmfile and kubectl 1.35+ clients."""
 
 from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import runpy
 import signal
 import subprocess
 import sys
@@ -72,12 +73,14 @@ class CollectorTargetContract(unittest.TestCase):
                                       text=True, capture_output=True, timeout=30)
 
             for environment in ("local", "production"):
-                with self.subTest(environment=environment):
-                    environment_args = [environment if value == "local" else value for value in helmfile]
-                    result = invoke("helmfile", *environment_args, "--kubeconfig", str(temporary / "second config"), *sync)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("scripts/helmfile-sync.sh", result.stderr)
-                    self.assertFalse(first.requests or second.requests)
+                for release in ("opentelemetry", "cluster-issuer"):
+                    with self.subTest(environment=environment, release=release):
+                        overrides = {"local": environment, "name=opentelemetry": f"name={release}"}
+                        environment_args = [overrides.get(value, value) for value in helmfile]
+                        result = invoke("helmfile", *environment_args, "--kubeconfig", str(temporary / "second config"), *sync)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("scripts/helmfile-sync.sh", result.stderr)
+                        self.assertFalse(first.requests or second.requests)
 
             for config_args, expected, other in (
                 (["--kubeconfig", "second config"], second, first),
@@ -97,6 +100,18 @@ class CollectorTargetContract(unittest.TestCase):
             result = invoke("helmfile", *helmfile, "template")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("kind: OpenTelemetryCollector", result.stdout)
+            self.assertFalse(first.requests or second.requests)
+
+            issuer_args = ["name=cluster-issuer" if value == "name=opentelemetry" else value for value in helmfile]
+            result = invoke(SYNC, *issuer_args, "--kubeconfig", "second config", *sync)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("failed to download openapi", result.stderr)
+            self.assertTrue(second.requests)
+            self.assertFalse(first.requests)
+            second.requests.clear()
+            result = invoke("helmfile", *issuer_args, "template")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("kind: ClusterIssuer", result.stdout)
             self.assertFalse(first.requests or second.requests)
 
             for options, settings in (
@@ -211,7 +226,7 @@ time.sleep(120)
                             _, stderr = runner.communicate(timeout=18 if signum is None else 3)
                             if signum is None:
                                 self.assertEqual(runner.returncode, 1, stderr)
-                                self.assertIn("did not complete the Collector admission probe within 15s", stderr)
+                                self.assertIn("did not complete the OpenTelemetry Collector admission probe within 15s", stderr)
                                 self.assertLess(time.monotonic() - begin, 18)
                             else:
                                 self.assertEqual(runner.returncode, 128 + signum, stderr)
@@ -226,6 +241,19 @@ time.sleep(120)
                                     os.killpg(group, signal.SIGKILL)
                             if runner.poll() is None:
                                 runner.kill()
+
+
+class CertManagerAdmissionContract(unittest.TestCase):
+    def test_only_cert_manager_transport_errors_are_retried(self):
+        helper = runpy.run_path(str(PROBE))
+        retryable = helper["retryable"]
+        probe = helper["PROBES"]["cluster-issuer"]
+        error = ('Error from server (InternalError): failed calling webhook "webhook.cert-manager.io": '
+                 'failed to call webhook: net/http: request canceled while waiting for connection')
+        self.assertTrue(retryable(error, probe))
+        self.assertFalse(retryable(error.replace("webhook.cert-manager.io", "unrelated.example"), probe))
+        self.assertFalse(retryable('Error from server (Forbidden): admission webhook "webhook.cert-manager.io" '
+                                   'denied the request: context deadline exceeded policy threshold', probe))
 
 
 if __name__ == "__main__":

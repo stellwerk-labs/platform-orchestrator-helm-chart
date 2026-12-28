@@ -118,6 +118,17 @@ releases:
     installed: {{ .StateValues.installCertManager }}
     needs:
       - cert-manager/cert-manager
+    {{- if .StateValues.installCertManager }}
+    hooks:
+      - events: ["presync"]
+        command: "python3"
+        showlogs: true
+        args:
+          - "scripts/wait-for-operator-webhook.py"
+          - '{{ `{{ or .Namespace "cert-manager" }}` }}'
+          - '{{ `{{ or .Release.KubeContext .Environment.KubeContext }}` }}'
+          - "cluster-issuer"
+    {{- end }}
 
   - name: opentelemetry-operator
     namespace: opentelemetry-operator-system
