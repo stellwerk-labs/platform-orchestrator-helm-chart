@@ -42,8 +42,8 @@ make setup-local
 
 Use the Make targets or run `scripts/helmfile-sync.sh` with your usual
 Helmfile arguments. Set the target with `--kubeconfig`, `KUBECONFIG`, or
-`--kube-context` so Helm and the cert-manager and OpenTelemetry readiness
-probes use the same cluster. The probes require Python 3 and honor kuberc
+`--kube-context` so Helm, the Envoy CRD check and the operator readiness probes
+use the same cluster. The checks require Python 3 and honor kuberc
 credential plugin restrictions. A direct `helmfile sync` can apply prerequisites
 before a readiness probe refuses to run. Use `helmfile template` for read-only
 rendering.

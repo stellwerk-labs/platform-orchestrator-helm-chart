@@ -25,10 +25,24 @@ releases:
     namespace: envoy-gateway-system
     createNamespace: true
     chart: oci://docker.io/envoyproxy/gateway-helm
-    version: "v1.9.5"
+    version: "v1.10.1"
     installed: {{ .StateValues.installEnvoyGateway }}
     wait: true
     timeout: 300
+    values:
+      - global:
+          images:
+            envoyGateway:
+              image: "docker.io/envoyproxy/gateway:v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd"
+    {{- if .StateValues.installEnvoyGateway }}
+    hooks:
+      - events: ["presync"]
+        command: "python3"
+        showlogs: true
+        args:
+          - "scripts/check-envoy-gateway-crds.py"
+          - '{{ `{{ or .Release.KubeContext .Environment.KubeContext }}` }}'
+    {{- end }}
 
   - name: gatewayclass
     namespace: envoy-gateway-system

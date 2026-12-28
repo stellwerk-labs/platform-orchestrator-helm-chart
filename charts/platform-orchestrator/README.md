@@ -223,7 +223,7 @@ there, as the guide shows.
 - Helm 3.14 or later
 - [cert-manager](https://cert-manager.io/) (for TLS certificates)
 - [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) and a gateway controller (e.g., Envoy Gateway).
-  Chart 0.14.0 is tested with Envoy Gateway v1.9.5. The HTTP to HTTPS redirect
+  The Helmfile installs Envoy Gateway v1.10.1 with Envoy Proxy v1.40.2. The HTTP to HTTPS redirect
   requires status 308 support. On v1.6.1, Envoy rejects the redirect route and
   returns 404 for unmatched plain HTTP requests. HTTPS routes still serve
   traffic. The historical v1.8.0 release also passed the redirect and Console
